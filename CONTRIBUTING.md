@@ -1,0 +1,32 @@
+# Working together on Tin Riot
+
+Everything on `main` goes live to players within a few minutes. Send each change as a pull request.
+
+## Make a change
+
+1. **Say what you are taking.** Open an issue or a draft pull request early, so two people do not change the same part.
+2. **Start fresh.** Run `git fetch`, then `git switch -c short-name origin/main`. Use one branch for one change.
+3. **Play it.** Run `npm run dev` and try the change on a phone if you can. Feel comes first here.
+4. **Build and check.** Run `npm run build` and `npm run verify`. Commit `docs/` with its sources.
+5. **Open the pull request.** Say what players will notice and what you did not check. Add a picture if the screen changed.
+
+The owner decides when a change is released. Do not merge someone else's pull request unless they asked you to.
+
+## When two branches clash
+
+`docs/` is generated, so do not merge it by hand. Bring in `main`, settle the source files, then run `npm run build` and `npm run verify`.
+
+## What we look for
+
+* A new player understands the screen at once, on a phone, with two thumbs.
+* You can see, hear and feel what a gun or power-up does.
+* Standing still loses.
+* Art and sound are our own. Do not add kits, or copy another game's names, characters, levels or look.
+
+## Working with coding agents
+
+An agent follows the same steps. You answer for what your agent opens, so read the change first. Say which checks were automated and whether a person played it.
+
+## Keep private things private
+
+This repository is public. Never commit room links, logs or credentials. To keep your email address out of the history, turn on **Keep my email addresses private** in your [GitHub email settings](https://github.com/settings/emails) and commit with the address shown there.

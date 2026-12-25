@@ -1,0 +1,21 @@
+{
+  "name": "tin-riot",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "build": "node tools/build.mjs",
+    "check": "node tools/build.mjs --check",
+    "test": "node --test test/*.test.mjs",
+    "verify": "npm run check && npm test"
+  },
+  "devDependencies": {
+    "@fontsource/lilita-one": "^5.3.1",
+    "esbuild": "0.28.2",
+    "trystero": "0.27.0"
+  }
+}
