@@ -4,6 +4,7 @@ import { LOOKS, rgb, seeded } from './paint.mjs'
 import { paintBackdrop, paintLevel, plants } from './scenery.mjs'
 import { MAPS } from '../sim/map.mjs'
 import { BODY, GUNS, POWERS } from '../sim/config.mjs'
+import { lean } from './view.mjs'
 // Draws the match. It never changes the match: it reads positions and the list of things that just happened.
 const TINT = { popper: '#4ff0d8', rattler: '#ff9a3d', bellows: '#ff7a2e', longneck: '#ff5f8e', kettle: '#ffa060', magpie: '#b9a4ff', bomb: '#ff6a4a' }
 const tint = Object.fromEntries(Object.entries(TINT).map(([k, v]) => [k, rgb(v)]))
@@ -13,11 +14,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + 
 const turnTo = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t
 const POINTS = 900
 
+// Drops what is finished without making a new list every picture.
+function keep(list, live) { let n = 0; for (const b of list) if (live(b)) list[n++] = b; list.length = n }
 export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
   const gl = createGl(canvas), atlas = createAtlas(gl, { font }), put = atlas.put
   gl.load(2, paintBackdrop(), true)
   let map, solids, green = [], level = '', me = null, time = 0, trauma = 0, punch = 0, friend = null
-  const cam = { x: 0, y: 0, zoom: 1, vw: 0, vh: 0, set: false }
+  const cam = { x: 0, y: 0, pull: 1, vw: 0, vh: 0, set: false }
   let bits = [], words = [], anims = new Map(), prev = new Map(), was = new Map(), sway = 0
   let sharp = 1, dpr = 1
 
@@ -118,13 +121,17 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
     const wide = w > h; cam.vh = wide ? 530 : (570 * h) / w; cam.vw = wide ? (530 * w) / h : 570
     if (cam.vh > 1180) { cam.vw *= 1180 / cam.vh; cam.vh = 1180 }
     if (cam.vw > 1240) { cam.vh *= 1240 / cam.vw; cam.vw = 1240 }
+    cam.vw *= cam.pull; cam.vh *= cam.pull
   }
 
+  const STILL = { x: 0, y: 0, pull: 1 }
   function follow(world, dt, t, at) {
     const f = world.fighters.find((p) => p.id === (at ?? me)) || world.fighters[0]
     const p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t)
     const wide = cam.vw > cam.vh, reach = f.gun === 'longneck' ? 0.24 : 0.13
-    let tx = x + Math.cos(f.aim) * cam.vw * reach + f.vx * 0.1, ty = y + Math.sin(f.aim) * Math.min(cam.vh, cam.vw) * reach + f.vy * 0.07 + (wide ? 0 : cam.vh * 0.06)
+    const g = f.dead > 0 ? STILL : lean(cam.vw / cam.pull, cam.vh / cam.pull, x, y, world.fighters.filter((o) => o.team !== f.team && o.dead <= 0))
+    if (wide) cam.pull = lerp(cam.pull, g.pull, 1 - Math.exp(-dt * 2.6)); else cam.pull = 1
+    let tx = x + g.x + Math.cos(f.aim) * cam.vw * reach + f.vx * 0.1, ty = y + g.y + Math.sin(f.aim) * Math.min(cam.vh, cam.vw) * reach + f.vy * 0.07 + (wide ? 0 : cam.vh * 0.06)
     if (f.dead > 0) { tx = f.x; ty = f.y }
     tx = clamp(tx, cam.vw / 2, map.w - cam.vw / 2); ty = clamp(ty, cam.vh / 2 - (wide ? 0 : 60), map.h - cam.vh / 2 + (wide ? 0 : cam.vh * 0.27)) // held upright, the floor stays above the thumbs
     if (cam.vw > map.w) tx = map.w / 2
@@ -250,14 +257,14 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
       const n = b.age / b.life, s = lerp(b.s0, b.s1, 1 - (1 - n) * (1 - n)), a = b.a * (b.fade ? clamp((1 - n) / b.fade, 0, 1) : 1 - n * n)
       put(b.name, b.x, b.y, s * b.sx * (b.flipX || 1), s, b.follow ? Math.atan2(b.vy, b.vx) : b.turn, b.tint[0], b.tint[1], b.tint[2], a, b.light)
     }
-    bits = bits.filter((b) => b.age < b.life)
+    keep(bits, (b) => b.age < b.life)
     for (const p of green) if (p.front) plant(p)
     for (const f of world.fighters) overlay(world, f)
     for (const n of words) { // how much my hits did
       n.age += dt; n.pop *= Math.exp(-dt * 14); const s = (0.72 + Math.min(n.n, 90) / 130) * (1 + n.pop * 0.7), txt = String(Math.max(1, Math.round(n.n))), y = n.y - 34 * (1 - Math.exp(-n.age * 5)), a = clamp((0.75 - n.age) * 4, 0, 1), k = n.n >= 50 ? rgb('#ff6f7a') : n.n >= 24 ? GOLD : WHITE
       for (let i = 0; i < txt.length; i++) put('n' + txt[i], n.x + n.side + (i - (txt.length - 1) / 2) * 12.5 * s, y, s, s, 0, ...k, a)
     }
-    words = words.filter((n) => n.age < 0.75)
+    keep(words, (n) => n.age < 0.75)
     pointers(world, cx, cy, vw, vh)
     gl.end()
   }
@@ -269,15 +276,21 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
     if (f.gun === 'longneck') put('beam', x + c * (end / 2 + 20), y + s * (end / 2 + 20), (end - 40) / 64, 0.3, f.aim, ...k, 0.7, 1)
     else for (let d = 62; d < end; d += 26) put('dot', x + c * d, y + s * d, 0.42, 0.42, 0, 1, 1, 1, 0.55 * (1 - d / far) + 0.08, 0.3)
   }
-  function pointers(world, cx, cy, vw, vh) { // who is just outside the picture
+  function pointers(world, cx, cy, vw, vh) { // who is just outside the picture: a friend, the leader, and the two nearest rivals
     const f = world.fighters.find((p) => p.id === me); if (!f) return
-    let foe = null, best = 1e9
-    for (const o of world.fighters) { if (o.id === me || o.dead > 0) continue; const d = Math.hypot(o.x - f.x, o.y - f.y); if (o.team !== f.team && d < best) { best = d; foe = o.id } }
+    const out = [], wide = vw > vh, edgeX = vw / 2 - 34, edgeY = vh / 2 - 34
     for (const o of world.fighters) {
-      if (o.id === me || o.dead > 0 || !(o.id === friend || o.id === world.bounty || o.id === foe)) continue
-      const dx = o.x - cx, dy = o.y - cy; if (Math.abs(dx) < vw / 2 - 6 && Math.abs(dy) < vh / 2 - 6) continue
-      const n = Math.min((vw / 2 - 26) / Math.abs(dx || 1), (vh / 2 - 26) / Math.abs(dy || 1)), k = o.id === friend ? rgb('#7dffb8') : o.id === world.bounty ? GOLD : color[o.look]
-      put('arrow', cx + dx * n, cy + dy * n, 0.85, 0.85, Math.atan2(dy, dx), ...k, 0.95)
+      if (o.id === me || o.dead > 0 || (Math.abs(o.x - cx) < vw / 2 - 6 && Math.abs(o.y - cy) < vh / 2 - 6)) continue
+      out.push([Math.hypot(o.x - f.x, o.y - f.y), o])
+    }
+    let rivals = 0
+    for (const [far, o] of out.sort((a, b) => a[0] - b[0])) {
+      const mate = o.id === friend, lead = o.id === world.bounty
+      if (!mate && !lead && ++rivals > 2) continue
+      const dx = o.x - cx, dy = o.y - cy, k = mate ? rgb('#7dffb8') : lead ? GOLD : color[o.look], s = 1.7 - 0.75 * clamp((far - 250) / 900, 0, 1)
+      // Sideways, the thumbs rest in the two lower corners, so an arrow never sits there.
+      const x = cx + clamp(dx, -edgeX, edgeX), low = wide && Math.abs(x - cx) > vw * 0.26 ? vh * 0.06 : edgeY, y = cy + clamp(dy, -edgeY, low)
+      put('arrow', x, y, s, s, Math.atan2(o.y - y, o.x - x), ...k, 1)
     }
   }
   // Which way a point on the screen lies from a robot, for the mouse.

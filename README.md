@@ -16,6 +16,7 @@ Tin Riot is a working name. This is the first version, and it has had very littl
 
 * Run over a gun, a power-up or oil to take it. Oil repairs you.
 * Broken robots drop scrap. Five scrap changes your gun and twelve changes it again. You lose half when you fall.
+* Some shots follow you once a gun is fully built up. A dash shakes them off.
 * Lead by three points and you wear a crown. Beating the crown pays extra.
 * In the last thirty seconds every win counts double.
 

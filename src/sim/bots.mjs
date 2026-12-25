@@ -56,7 +56,8 @@ function decide(world, f, m, dt) {
   m.seen = sees ? m.seen + dt : Math.max(0, m.seen - dt * 2)
 
   // Feet: follow the way, or circle once in range.
-  const want = clamp(gun.reach * who.range * 0.8, 150, 760)
+  // Never stand further off than the gun can reach.
+  const want = clamp(gun.reach * Math.min(who.range * 0.7, 0.72), 150, 600)
   const close = sees && dist < want && !m.chore
   if (m.sideFor <= 0) { m.sideFor = 0.5 + random(m) * 0.9; m.side = random(m) < 0.5 ? -1 : 1 }
   let tx, ty
@@ -116,17 +117,21 @@ function decide(world, f, m, dt) {
   return input
 }
 
+// Seconds since a robot was last in a fight, past the first two. Rivals go and find whoever has been left alone.
+const lonely = (world, f) => clamp((world.tick - (f.met || 0)) / 60 - 2, 0, 8)
+
 function plan(world, f, m, map, gun) {
   const who = m.who
   let best = null, top = -1e9
   for (const e of world.fighters) {
     if (!foes(e, f) || e.dead > 0) continue
     const d = Math.hypot(e.x - f.x, e.y - f.y), sees = clear(map, f.x, f.y - 6, e.x, e.y - 4)
-    let v = -d / 6 + (sees ? 110 : 0) + (100 - e.hp) * 0.7 + (m.target === e.id ? 45 : 0)
+    let v = -d / 5 + (sees ? 110 : 0) + (100 - e.hp) * 0.7 + (m.target === e.id ? 45 : 0)
     if (e.safe > 0) v -= 120
     if (who.hunts && world.bounty === e.id) v += 160
     if (who.hunts) v += e.points * 8
     if (f.nemesis === e.id) v += 40
+    v += lonely(world, e) * 16
     // Do not let a crowd gang up on one person.
     v -= world.fighters.filter((o) => o.bot && o !== f && o.crowd === e.id).length * 85
     if (v > top) { top = v; best = e }
@@ -136,7 +141,7 @@ function plan(world, f, m, map, gun) {
   f.crowd = m.target
 
   // What to walk to: worth against distance.
-  let goal = best && [best.x, best.y], worth = best ? 60 + who.brave * 40 : 0
+  let goal = best && [best.x, best.y], worth = best ? 60 + who.brave * 40 + (lonely(world, best) + lonely(world, f)) * 14 + (clear(map, f.x, f.y - 6, best.x, best.y - 4) ? 35 : 0) : 0
   m.chore = false
   const weigh = (x, y, value) => {
     const v = value - Math.hypot(x - f.x, y - f.y) / 9

@@ -170,13 +170,14 @@ function moveShots(world, map, dt) {
 
 function steer(world, s, map, dt) {
   const a = Math.atan2(s.vy, s.vx)
-  let best = 380, to = null
+  let best = 380, to = null, dodged = false
   for (const e of world.fighters) {
     if (e.team === s.team || e.dead > 0) continue
     const d = Math.hypot(e.x - s.x, e.y - s.y), off = turn(a, Math.atan2(e.y - s.y, e.x - s.x))
-    if (d < best && Math.abs(off) < 0.9 && clear(map, s.x, s.y, e.x, e.y)) { best = d; to = off }
+    if (d < best && Math.abs(off) < 0.9 && clear(map, s.x, s.y, e.x, e.y)) { best = d; to = off; dodged = e.dash > 0 }
   }
   if (to === null) return
+  if (dodged) { s.seek = 0; return } // a dash shakes it off for good
   const v = Math.hypot(s.vx, s.vy), n = a + clamp(to, -s.seek * dt, s.seek * dt)
   s.vx = Math.cos(n) * v; s.vy = Math.sin(n) * v
 }
@@ -272,7 +273,7 @@ function damage(world, e, by, amount, px, py, gun, quiet, x = e.x, y = e.y) {
   }
   e.hp -= took; e.hurt = 0
   const other = by && by !== e
-  if (other) { by.dealt += amount; e.lastBy = by.id; e.lastAt = world.tick }
+  if (other) { by.met = e.met = world.tick; by.dealt += amount; e.lastBy = by.id; e.lastAt = world.tick }
   if (!quiet) say(world, 'hit', { id: e.id, by: by?.id, n: Math.round(amount), x, y, px, py, gun })
   if (e.hp <= 0) beat(world, e, other ? by : e.lastBy && world.tick - e.lastAt < 240 ? fighter(world, e.lastBy) : null, gun, px, py)
 }
@@ -304,6 +305,7 @@ function mark(world) {
   if (next !== world.bounty) { world.bounty = next; say(world, 'bounty', { id: next }) }
 }
 
+const ROOM = 820
 function respawn(world, f, map) {
   let best = null, score = -1
   for (const spot of map.spawns) {
@@ -312,7 +314,8 @@ function respawn(world, f, map) {
       const d = Math.hypot(e.x - spot[0], e.y - spot[1]) + (clear(map, e.x, e.y, spot[0], spot[1]) ? 0 : 320)
       if (foes(e, f)) near = Math.min(near, d)
     }
-    near = Math.min(near, 1100) + random(world) * 220
+    // Safe, but not at the far end of the map: a long walk back is not a fight.
+    near = (near > ROOM ? ROOM - (near - ROOM) * 0.6 : near) + random(world) * 160
     if (near > score) { score = near; best = spot }
   }
   Object.assign(f, body(best))

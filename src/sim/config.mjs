@@ -11,7 +11,7 @@ export const BODY = {
   burn: 0.6, refuel: 1.05, refuelAir: 0.34, refuelWait: 0.12, refuelWaitAir: 0.45,
   dashSpeed: 860, dashTime: 0.15, dashWait: 1.5, dashExit: 0.5,
   step: 16, // small lips are climbed without a jump
-  respawn: 2, safe: 1.4,
+  respawn: 1.6, safe: 1.4,
 }
 
 export const BOMB = { max: 2, wait: 6, throw: 620, fuse: 1.15, radius: 125, damage: 62, push: 640, gravity: 1300, bounce: 0.45 }

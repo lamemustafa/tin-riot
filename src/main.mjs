@@ -106,6 +106,7 @@ function heard(list) {
     if (e.k === 'beat' && match.solo) { if (e.by === match.me && e.id !== match.me) freeze = .07; if (e.id === match.me) { slow = .5; slowTo = .4 } }
     if (e.k === 'hit' && e.by === match.me && e.n >= 40 && match.solo) freeze = Math.max(freeze, .035)
     if (e.k === 'hit' && e.id === match.me && input.mode === 'touch' && saved.buzz) navigator.vibrate?.(e.n > 30 ? 30 : 12)
+    if (e.k === 'beat' && e.by === match.me && e.id !== match.me && input.mode === 'touch' && saved.buzz) navigator.vibrate?.([18, 40, 26])
     if (e.k === 'over') { ending = 1.9; slow = 1.2; slowTo = .25; hud.announce('Time!', '', 'gold', 1.8, 9); input.active(false); stop.classList.remove('on') }
   }
 }
