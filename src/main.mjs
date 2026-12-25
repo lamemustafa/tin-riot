@@ -9,7 +9,7 @@ import { createInput } from './ui/input.mjs'
 import { createFaces } from './ui/face.mjs'
 import { createHud } from './ui/hud.mjs'
 import { createMenu } from './ui/menu.mjs'
-import { saved, save, record } from './ui/save.mjs'
+import { saved, save, record, minutes } from './ui/save.mjs'
 import { lineup } from './game/lineup.mjs'
 import { createLocal } from './game/local.mjs'
 import { createTally } from './game/tally.mjs'
@@ -21,7 +21,7 @@ const stage = createStage($('stage'), { upright: () => saved.upright })
 let scene
 try { scene = createScene($('view'), { font: 'Lilita, system-ui', calm: saved.calm || still }) } catch (e) { $('wait').innerHTML = '<b>Tin Riot</b><p>This browser cannot draw the game. Try a newer one.</p>'; throw e }
 const faces = createFaces(scene.atlas), sound = createSound({ on: saved.sound, music: saved.music })
-const input = createInput($('pad'), { at: stage.at, nearest, onKey: (e) => { if (e.code === 'Escape' && mode === 'match') paused || menu.screen === 'pause' ? resume() : pause() } })
+const input = createInput($('pad'), { at: stage.at, own: saved, keep: () => save(), nearest, onKey: (e) => { if (e.code === 'Escape' && mode === 'match') menu.screen === 'setup' || menu.screen === 'arrange' ? menu.pause(!match.solo) : paused || menu.screen === 'pause' ? resume() : pause() } })
 const hud = createHud(hudBox, faces, input)
 
 // mode: home (bots fight behind the menu), match, over
@@ -49,11 +49,12 @@ function begin(next) {
   if (!next.solo) ready()
   match = next; mode = 'match'; tally = createTally(match.me); heatWas = saved.heat
   scene.reset(match.world, match.me); hud.reset(match.world, match.me); menu.hide(); clearFor(true); sound.mood('play')
-  if (!saved.taught) { lesson = { move: 0, fire: 0 }; const touch = input.mode === 'touch'; teach.innerHTML = touch ? '<div><i></i><b>Move</b>Push up to fly</div><div class="r"><i></i><b>Aim</b>Push further to fire</div>' : '<div><b>W A S D</b>Hold W to fly. Shift dashes.</div><div class="r"><b>Mouse</b>Aim and click to fire. E throws a bomb.</div>'; teach.classList.add('on') }
+  for (const b of [teach, hudBox]) b.classList.toggle('lefty', !!saved.lefty && input.mode === 'touch')
+  if (!saved.taught) { lesson = { move: 0, fire: 0 }; const touch = input.mode === 'touch'; teach.innerHTML = touch ? '<div><i></i><b>Move</b>Push up to fly<br>Tap twice to dash</div><div class="r"><i></i><b>Aim</b>Push further to fire</div>' : '<div><b>W A S D</b>Hold W to fly. Shift dashes.</div><div class="r"><b>Mouse</b>Aim and click to fire. E throws a bomb.</div>'; teach.classList.add('on') }
   if (input.mode === 'touch') stage.fill()
   navigator.wakeLock?.request('screen').catch(() => {})
 }
-const solo = () => begin(createLocal({ players: lineup(people(), { rivals: saved.rivals, seed: seed() }), seed: seed(), heat: saved.heat }))
+const solo = () => begin(createLocal({ players: lineup(people(), { rivals: saved.rivals, seed: seed() }), seed: seed(), heat: saved.heat, time: minutes() * 60 }))
 function pause() { if (mode !== 'match' || ending) return; paused = match.solo; input.active(false); menu.pause(!match.solo); if (paused) { sound.thrust(0); sound.mood('menu') } }
 function resume() { paused = false; menu.hide(); input.active(true); last = performance.now() }
 // The last screen, drawn again when a friend asks for another match or leaves
@@ -67,10 +68,16 @@ function finish() {
 const together = createTogether({
   room: (v) => { if (mode !== 'home') home(true); menu.room(v) }, begin, screen: () => menu.screen, playing: () => mode === 'match', end: () => home(true),
   note: (big, small) => { if (mode === 'match') hud.announce(big, small, '', 2, 4) }, refresh: () => { if (mode === 'over' && !match.solo) ended() },
-}, () => ({ name: saved.name, look: saved.look, heat: saved.heat }))
+}, () => ({ name: saved.name, look: saved.look, heat: saved.heat, minutes: minutes() }))
 const leave = () => { together.close(); home() }
+// One setting was changed
+function set(k) {
+  if (k === 'calm') scene.calmer(saved.calm || still); else if (k === 'upright') { stage.fit(); if (document.fullscreenElement) stage.fill() } else if (k === 'buzz') { if (saved.buzz) navigator.vibrate?.(20) } else if (k === 'minutes') together.changed(); else input.layout()
+}
 const menu = createMenu($('menu'), faces, {
-  tap: () => { sound.unlock(); sound.play('tap', { gain: .5 }) }, sound: () => sound.set(saved.sound, saved.music), calm: () => scene.calmer(saved.calm || still),
+  tap: () => { sound.unlock(); sound.play('tap', { gain: .5 }) }, sound: () => sound.set(saved.sound, saved.music), set,
+  setup: () => { input.arrange(false); menu.setup(menu.screen === 'home' || menu.screen === 'pause' ? menu.screen : null) }, arrange: () => { menu.arrange(); input.arrange(true) }, reset: () => { save({ dash: null, bomb: null }); input.layout() },
+  done: () => { save(); menu.from === 'pause' ? menu.pause(!match.solo) : menu.home() },
   play: solo, again: () => match.again ? match.again() : solo(), home: leave, leave, resume, look: () => together.changed(), named: () => { clearTimeout(typing); typing = setTimeout(together.changed, 500) },
   friend: () => together.create(), share: () => together.share(), sides: (v) => together.sides(v), start: () => together.start(), retry: () => together.retry(),
 })
@@ -98,7 +105,7 @@ function heard(list) {
   for (const e of list) {
     if (e.k === 'beat' && match.solo) { if (e.by === match.me && e.id !== match.me) freeze = .07; if (e.id === match.me) { slow = .5; slowTo = .4 } }
     if (e.k === 'hit' && e.by === match.me && e.n >= 40 && match.solo) freeze = Math.max(freeze, .035)
-    if (e.k === 'hit' && e.id === match.me && input.mode === 'touch') navigator.vibrate?.(e.n > 30 ? 30 : 12)
+    if (e.k === 'hit' && e.id === match.me && input.mode === 'touch' && saved.buzz) navigator.vibrate?.(e.n > 30 ? 30 : 12)
     if (e.k === 'over') { ending = 1.9; slow = 1.2; slowTo = .25; hud.announce('Time!', '', 'gold', 1.8, 9); input.active(false); stop.classList.remove('on') }
   }
 }

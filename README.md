@@ -2,7 +2,7 @@
 
 [Play Tin Riot](https://lamemustafa.github.io/tin-riot/)
 
-Six tin robots fight for three minutes in an overgrown glasshouse. It runs in the browser on a phone or a computer. You do not need to install anything or create an account.
+Six tin robots fight in an overgrown glasshouse. A match lasts two, three or five minutes. It runs in the browser on a phone or a computer. You do not need to install anything or create an account.
 
 Tin Riot is a working name. This is the first version, and it has had very little play by real people.
 
@@ -12,14 +12,18 @@ Tin Riot is a working name. This is the first version, and it has had very littl
 | --- | --- | --- |
 | Move | Left thumb. Push up to fly | W A S D |
 | Aim and fire | Right thumb. Push further to fire | Mouse |
-| Dash and bomb | The two buttons | Shift and E |
+| Dash and bomb | The two buttons. Two quick taps with the left thumb also dash | Shift and E |
 
 * Run over a gun, a power-up or oil to take it. Oil repairs you.
 * Broken robots drop scrap. Five scrap changes your gun and twelve changes it again. You lose half when you fall.
 * Lead by three points and you wear a crown. Beating the crown pays extra.
 * In the last thirty seconds every win counts double.
 
-Hold the phone upright or sideways. Sound starts with your first tap, and the speaker button turns it off.
+Hold the phone sideways. If its screen stays upright, the game turns itself, so you still hold it sideways. **Settings** has an upright view, larger or smaller buttons that you can drag to a new place, a shorter or longer thumb travel, and a left-handed layout.
+
+After the first visit, matches against bots also work with no connection.
+
+Sound starts with your first tap, and the speaker button turns it off.
 
 ## Play with a friend
 

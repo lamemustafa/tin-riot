@@ -18,8 +18,8 @@ export function checkStart(m) {
 
 // Playing with a friend: the room screen, starting, starting again, and what happens when a phone drops out.
 // ui: { room(view), begin(session), end(), note(big, small), screen(), refresh() }, me() -> { name, look, heat }
-export function createTogether(ui, me, { make = createRoom, time = 180, store = globalThis.sessionStorage } = {}) {
-  let room = null, code = '', host = false, sides = 'team', peer = null, friend = null, say = '', stuck = false, timer = 0, session = null, live = null, asked = false, wanted = false, born = 0, quiet = false
+export function createTogether(ui, me, { make = createRoom, time = 0, store = globalThis.sessionStorage } = {}) {
+  let room = null, code = '', host = false, sides = 'team', peer = null, friend = null, say = '', stuck = false, timer = 0, session = null, live = null, asked = false, wanted = false, theirs = 0, born = 0, quiet = false
   const remember = (k, v) => { try { return v === undefined ? store.getItem(k) : store.setItem(k, v) } catch { return null } }
   let who = remember('riot-who'); if (!who) { who = Math.random().toString(36).slice(2, 12); remember('riot-who', who) }
   const link = () => `${location.origin}${location.pathname}#${code}`
@@ -33,9 +33,11 @@ export function createTogether(ui, me, { make = createRoom, time = 180, store = 
     return both
   }
   const called = () => pair()[host ? 1 : 0]?.name || 'Your friend'
-  const view = () => ({ host, sides, say, stuck, link: link(), players: pair() })
+  // The host picks how long a match is; the guest is told.
+  const length = () => time || (Number(me().minutes) || 3) * 60
+  const view = () => ({ host, sides, minutes: host ? length() / 60 : theirs, say, stuck, link: link(), players: pair() })
   const paint = () => { if (ui.screen() === 'room') ui.room(view()) }
-  const hello = (to) => room.tell({ t: 'hello', v: VERSION, who, host, born, sides, ...mine() }, to)
+  const hello = (to) => room.tell({ t: 'hello', v: VERSION, who, host, born, sides, time: host ? length() : 0, ...mine() }, to)
   function wait() {
     clearTimeout(timer); stuck = false
     if (friend) return
@@ -46,7 +48,7 @@ export function createTogether(ui, me, { make = createRoom, time = 180, store = 
     close(); code = next; host = asHost; born = Date.now(); if (host) remember('riot-host', code)
     history.replaceState(null, '', `#${code}`)
     room = make(code, { join: hello, leave: gone, talk: heard, fast: (b, from) => { if (from === peer) session?.receive(b) }, trouble })
-    wait(); ui.room(view())
+    wait(); if (globalThis.navigator?.onLine === false) say = 'This phone has no connection. A friend needs one; the bots do not.'; ui.room(view())
   }
   function trouble(kind) {
     if (friend || kind !== 'peer-connect-failed' && kind !== 'handshake-failed') return
@@ -70,6 +72,7 @@ export function createTogether(ui, me, { make = createRoom, time = 180, store = 
       if (friend && from !== peer && host && m.who !== friend.who && !quiet) return room.tell({ t: 'full' }, from)
       const back = peer !== from; peer = from; friend = { name: name(m.name, ''), look: look(m.look), who: String(m.who).slice(0, 12) }
       if (!host && (m.sides === 'team' || m.sides === 'free')) sides = m.sides
+      if (!host) theirs = m.time >= 60 && m.time <= 600 ? Math.round(m.time / 60) : 0
       clearTimeout(timer); stuck = false; say = host ? `${called()} is in. Start when you like.` : `${called()} will start the match.`
       if (host && back && session && live && session.world.phase !== 'over') { session.back(); room.tell({ ...live, t: 'start' }, from); ui.note(`${called()} is back`, '') }
       paint(); return
@@ -88,7 +91,7 @@ export function createTogether(ui, me, { make = createRoom, time = 180, store = 
   function start() {
     if (!host || !friend || !room) return
     session?.stop(); asked = wanted = false; const seed = (Math.random() * 1e9) | 0, players = lineup(pair(), { sides, seed })
-    live = { seed, time, players }; room.tell({ t: 'start', ...live }, peer)
+    live = { seed, time: length(), players }; room.tell({ t: 'start', ...live }, peer)
     session = createHost({ ...live, heat: me().heat }, { send }); ui.begin(shape(session))
   }
   function again() {

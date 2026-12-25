@@ -72,3 +72,11 @@ test('again needs both', async () => {
   const { h, g } = await two(); h.t.start(); g.session.again(); assert.match(g.t.wait, /Asked/); assert.match(h.t.wish, /wants another/); assert.equal(h.began.length, 1)
   h.session.again(); assert.equal(h.began.length, 2); assert.equal(g.began.length, 2); h.t.close(); g.t.close()
 })
+test('the host picks how long the match is, and the friend is told', async () => {
+  const { h, g } = await two({ name: '', look: 0, heat: 1, minutes: 5 }, { name: '', look: 1, heat: 1, minutes: 2 })
+  assert.equal(h.view.minutes, 5); assert.equal(g.view.minutes, 5); h.me.minutes = 2; h.t.changed(); await beat(); assert.equal(g.view.minutes, 2)
+  h.t.start(); assert.equal(g.session.world.time, 120); assert.equal(h.session.world.time, 120); h.t.close(); g.t.close()
+})
+test('an odd saved length falls back to three minutes', async () => {
+  const { h, g } = await two({ name: '', look: 0, heat: 1, minutes: 'x' }); h.t.start(); assert.equal(g.session.world.time, 180); h.t.close(); g.t.close()
+})
