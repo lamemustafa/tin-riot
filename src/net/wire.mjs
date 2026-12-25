@@ -3,7 +3,7 @@ import { MAPS } from '../sim/map.mjs'
 // The two messages phones trade during a match, packed small so they fit in one or two packets.
 //   thumbs    friend -> host, 60 a second: the last few inputs, so a lost packet costs nothing
 //   picture   host -> friend, 30 a second: the whole match as it stands, plus events until they are confirmed
-export const VERSION = 1
+export const VERSION = 2
 const KINDS = [...GUN_IDS, 'bomb', 'drip'], ITEMS = ['gun', 'power', 'oil'], TYPES = [...GUN_IDS, ...POWER_IDS, 'oil'], PHASES = ['count', 'play', 'over'], NONE = 255
 const P = 8, V = 8, A = 10000
 // What the friend's phone needs exactly, to replay its own moves and land in the same place.
