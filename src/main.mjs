@@ -147,4 +147,6 @@ function advance(real, unseen = false) {
 }
 home(); together.arrive(location.hash); last = performance.now(); requestAnimationFrame(frame)
 setTimeout(() => { $('wait').classList.add('gone'); setTimeout(() => $('wait').remove(), 500) }, 60)
+// Opens without a connection next time. Not while developing, where an old copy would only confuse.
+if (location.protocol === 'https:' || new URLSearchParams(location.search).has('offline')) navigator.serviceWorker?.register('offline.js').catch(() => {})
 if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.riot = { get match() { return match }, get mode() { return mode }, scene, input, stage, sound, saved, advance, menu, together }
