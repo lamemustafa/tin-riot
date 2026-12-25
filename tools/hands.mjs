@@ -33,17 +33,17 @@ await Promise.all([['turned', 390, 844], ['wide', 844, 390], ['small', 375, 550]
   const go = async () => { await press('[data-do="play"]'); await page.evaluate(() => { for (let i = 0; i < 230; i++) riot.advance(1 / 60, i % 40 > 0) }) }
   const quick = (id, x, y, n) => page.evaluate(async ([id, x, y, n]) => {
     const send = (t) => (t === 'pointerdown' ? document.elementFromPoint(x, y) : window).dispatchEvent(new PointerEvent(t, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }))
-    const f = riot.match.mine; Object.assign(f, { dash: 0, dashWait: 0, dashHeld: false, dead: 0, hp: 130, stun: 0 }); let went = false
+    const f = riot.match.mine; Object.assign(f, { dash: 0, dashWait: 0, dashHeld: false, dead: 0, hp: 130, stun: 0 }); let went = false, began = performance.now()
     for (let i = 0; i < n; i++) { send('pointerdown'); await new Promise((r) => setTimeout(r, 40)); send('pointerup'); await new Promise((r) => setTimeout(r, 40)) }
-    for (let i = 0; i < 20; i++) { riot.advance(1 / 60, i > 0); went ||= riot.match.mine.dashing > 0 || riot.match.mine.dash > 0 }
-    return went
+    for (let i = 0; i < 20; i++) { riot.advance(1 / 60, i > 0); went ||= riot.match.mine.dash > 0 || riot.match.mine.dashWait > 0 }
+    return went || (n > 1 && performance.now() - began > 260 ? 'slow' : false)
   }, [id, ...(turned ? [width - y, x] : [x, y]), n])
   const drive = (side) => page.evaluate(() => { const f = riot.match.mine, x0 = f.x, n0 = f.fired; Object.assign(f, { dash: 0, dashWait: 0, dashHeld: false, dead: 0, hp: 130, stun: 0 }); for (let i = 0; i < 20; i++) riot.advance(1 / 60, i > 0); return { dx: riot.match.mine.x - x0, fired: riot.match.mine.fired - n0 } })
   await go()
   const still = await where('dash'); await thumb('pointerdown', 6, still[0], still[1]); await page.waitForTimeout(250); const under = await where('dash'), seen = await page.evaluate(() => getComputedStyle(document.querySelector('.act.dash')).opacity); await thumb('pointerup', 6, 0, 0)
   check('a pressed button stays under the thumb', near(under, still[0], still[1]) && seen > .4, `${still.map(Math.round)} to ${under.map(Math.round)}, seen ${seen}`)
   await page.evaluate(() => { for (let i = 0; i < 110; i++) riot.advance(1 / 60, true) }); check('one tap on the left does not dash', !(await quick(3, wide * .2, high * .6, 1)))
-  await page.waitForTimeout(300); check('two taps on the left dash', await quick(3, wide * .2, high * .6, 2))
+  await page.waitForTimeout(300); let two = 'slow'; for (let i = 0; i < 5 && two === 'slow'; i++) { two = await quick(3, wide * .2, high * .6, 2); if (two === 'slow') await page.waitForTimeout(400) } check('two taps on the left dash', two === true, String(two)) // a busy computer can space the two taps too far apart, so that try does not count
   // Thumb travel: a 28 px push fires on Short and not on Long.
   const push = async (reach) => { await page.evaluate((r) => { riot.saved.reach = r; riot.input.layout() }, reach); await thumb('pointerdown', 4, wide * .7, high * .45); await thumb('pointermove', 4, wide * .7 - 28, high * .45); const r = await drive(); await thumb('pointerup', 4, 0, 0); await page.evaluate(() => { for (let i = 0; i < 40; i++) riot.advance(1 / 60, true) }); return r.fired }
   const short = await push(0), long = await push(2); check('Short fires on a small push, Long does not', short > 0 && long === 0, `${short} ${long}`)

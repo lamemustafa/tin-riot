@@ -36,7 +36,7 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
     const w = root.clientWidth, h = root.clientHeight, [x, y] = at(e), s = (own.lefty ? x > w * .53 : x < w * .47) ? move : aim
     if (s.id !== null) return
     s.id = e.pointerId; s.x = clamp(x, 62, w - 62); s.y = clamp(y, 62, h - 62); s.dx = x - s.x; s.dy = y - s.y
-    const now = performance.now()
+    const now = e.timeStamp // when the thumb landed, not when a busy phone got round to it
     // Two quick taps with the moving thumb dash, so the aiming thumb never has to let go.
     if (s === move) { if (now - left < 240) wish = .14; left = 0 }
     s.t = now; s.far = 0
@@ -57,8 +57,8 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
   const up = (e) => {
     if (drag?.id === e.pointerId) { drag.b.classList.remove('pressed'); drag = null; keep(); return }
     if (e.pointerType === 'mouse') { if (e.button === 0) mouse.fire = false; if (e.button === 2) held.bomb = 0; return }
-    if (aim.id === e.pointerId) { if (aim.far < 12 && performance.now() - aim.t < 230) tap = .2; drop(aim) }
-    if (move.id === e.pointerId) { const now = performance.now(); left = move.far < 14 && now - move.t < 200 ? now : 0; drop(move) }
+    if (aim.id === e.pointerId) { if (aim.far < 12 && e.timeStamp - aim.t < 230) tap = .2; drop(aim) }
+    if (move.id === e.pointerId) { const now = e.timeStamp; left = move.far < 14 && now - move.t < 200 ? now : 0; drop(move) }
     for (const [n, b] of [['dash', dash], ['bomb', bomb], ['take', swap]]) if (held[n] === e.pointerId) { held[n] = 0; b.classList.remove('pressed') }
   }
   addEventListener('pointerup', up); addEventListener('pointercancel', up)
