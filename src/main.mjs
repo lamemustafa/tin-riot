@@ -83,7 +83,7 @@ const menu = createMenu($('menu'), faces, {
 })
 stop.addEventListener('click', pause)
 document.addEventListener('visibilitychange', () => { together.seen(!document.hidden); behind(document.hidden && mode !== 'home' && !match.solo); if (document.hidden) { if (mode === 'match' && match.solo) pause(); sound.rest(true) } else { sound.rest(false); last = performance.now() } })
-for (const t of ['pointerup', 'keydown']) addEventListener(t, () => sound.unlock(), { capture: true })
+for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, () => sound.unlock(), { capture: true })
 
 // A shared match keeps running when its tab is behind another one. (Phones stop it anyway; then the friend is told.)
 let ticker = null, ticked = 0
