@@ -1,6 +1,6 @@
 // What this phone remembers. If storage is blocked the game still plays; it just forgets.
 const KEY = 'tin-riot-1'
-const fresh = () => ({ name: '', look: 0, sound: true, music: true, calm: false, heat: 1, bestHeat: 1, matches: 0, wins: 0, rivals: {}, taught: false })
+const fresh = () => ({ name: '', look: 0, sound: true, music: true, calm: false, upright: false, heat: 1, bestHeat: 1, matches: 0, wins: 0, rivals: {}, taught: false })
 let data = fresh()
 try { data = { ...data, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch {}
 export const saved = data

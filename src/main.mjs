@@ -4,6 +4,7 @@ import { fighter, foes, standings } from './sim/world.mjs'
 import { createScene } from './render/scene.mjs'
 import { LOOKS } from './render/paint.mjs'
 import { createSound } from './audio/sound.mjs'
+import { createStage } from './ui/stage.mjs'
 import { createInput } from './ui/input.mjs'
 import { createFaces } from './ui/face.mjs'
 import { createHud } from './ui/hud.mjs'
@@ -16,10 +17,11 @@ import { createTogether } from './game/together.mjs'
 
 const $ = (id) => document.getElementById(id), hudBox = $('hud'), stop = $('stop'), teach = $('teach'), still = matchMedia('(prefers-reduced-motion: reduce)').matches
 await Promise.race([document.fonts.load('20px Lilita').catch(() => {}), new Promise((r) => setTimeout(r, 1500))])
+const stage = createStage($('stage'), { upright: () => saved.upright })
 let scene
 try { scene = createScene($('view'), { font: 'Lilita, system-ui', calm: saved.calm || still }) } catch (e) { $('wait').innerHTML = '<b>Tin Riot</b><p>This browser cannot draw the game. Try a newer one.</p>'; throw e }
 const faces = createFaces(scene.atlas), sound = createSound({ on: saved.sound, music: saved.music })
-const input = createInput($('pad'), { nearest, onKey: (e) => { if (e.code === 'Escape' && mode === 'match') paused || menu.screen === 'pause' ? resume() : pause() } })
+const input = createInput($('pad'), { at: stage.at, nearest, onKey: (e) => { if (e.code === 'Escape' && mode === 'match') paused || menu.screen === 'pause' ? resume() : pause() } })
 const hud = createHud(hudBox, faces, input)
 
 // mode: home (bots fight behind the menu), match, over
@@ -48,7 +50,7 @@ function begin(next) {
   match = next; mode = 'match'; tally = createTally(match.me); heatWas = saved.heat
   scene.reset(match.world, match.me); hud.reset(match.world, match.me); menu.hide(); clearFor(true); sound.mood('play')
   if (!saved.taught) { lesson = { move: 0, fire: 0 }; const touch = input.mode === 'touch'; teach.innerHTML = touch ? '<div><i></i><b>Move</b>Push up to fly</div><div class="r"><i></i><b>Aim</b>Push further to fire</div>' : '<div><b>W A S D</b>Hold W to fly. Shift dashes.</div><div class="r"><b>Mouse</b>Aim and click to fire. E throws a bomb.</div>'; teach.classList.add('on') }
-  if (input.mode === 'touch' && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {})
+  if (input.mode === 'touch') stage.fill()
   navigator.wakeLock?.request('screen').catch(() => {})
 }
 const solo = () => begin(createLocal({ players: lineup(people(), { rivals: saved.rivals, seed: seed() }), seed: seed(), heat: saved.heat }))
@@ -138,4 +140,4 @@ function advance(real, unseen = false) {
 }
 home(); together.arrive(location.hash); last = performance.now(); requestAnimationFrame(frame)
 setTimeout(() => { $('wait').classList.add('gone'); setTimeout(() => $('wait').remove(), 500) }, 60)
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.riot = { get match() { return match }, get mode() { return mode }, scene, input, sound, saved, advance, menu, together }
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.riot = { get match() { return match }, get mode() { return mode }, scene, input, stage, sound, saved, advance, menu, together }

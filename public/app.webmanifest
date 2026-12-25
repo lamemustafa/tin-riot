@@ -1,0 +1,11 @@
+{
+  "name": "Tin Riot",
+  "short_name": "Tin Riot",
+  "description": "A quick arena shooter for two thumbs.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1d5560",
+  "theme_color": "#12212d",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

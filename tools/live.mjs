@@ -21,8 +21,9 @@ async function open(engine, address) {
 }
 // Two thumbs that wander: move, fly, aim round the circle and fire.
 const thumbs = (page) => page.evaluate(() => {
-  const send = (type, id, x, y) => { const el = type === 'pointerdown' ? document.elementFromPoint(x, y) || document.body : window; el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 })) }
-  const y = innerHeight * .72, l = innerWidth * .2, r = innerWidth * .75; let n = 0
+  const H = innerHeight, W = innerWidth, on = riot.stage.turned, w = on ? H : W, h = on ? W : H
+  const send = (type, id, sx, sy) => { const [x, y] = on ? [W - sy, sx] : [sx, sy]; const el = type === 'pointerdown' ? document.elementFromPoint(x, y) || document.body : window; el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 })) }
+  const y = h * .72, l = w * .2, r = w * .75; let n = 0
   send('pointerdown', 1, l, y); send('pointerdown', 2, r, y - 60)
   setInterval(() => { n++; const s = n / 9; send('pointermove', 1, l + Math.sin(s / 3) * 45, y - 25 + Math.cos(s) * 40); send('pointermove', 2, r + Math.cos(s / 2) * 48, y - 60 + Math.sin(s / 2) * 48) }, 90)
 })

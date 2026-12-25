@@ -1,7 +1,7 @@
 // Turns thumbs, keys and mouse into the one input the simulation knows.
 // Left thumb anywhere on the left: move, and push up to fly. Right thumb anywhere on the right: aim; push past the ring to fire.
 const REACH = 52, RING = 30, clamp = (v, a, b) => Math.max(a, Math.min(b, v))
-export function createInput(root, { nearest = () => null, onKey = () => {} } = {}) {
+export function createInput(root, { nearest = () => null, onKey = () => {}, at = (e) => [e.clientX, e.clientY] } = {}) {
   const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; root.append(d); return d }
   const move = { box: el('stick move', '<i></i><b></b>'), id: null, x: 0, y: 0, dx: 0, dy: 0 }
   const aim = { box: el('stick aim', '<i></i><b></b>'), id: null, x: 0, y: 0, dx: 0, dy: 0, t: 0, far: 0 }
@@ -18,23 +18,24 @@ export function createInput(root, { nearest = () => null, onKey = () => {} } = {
 
   root.addEventListener('pointerdown', (e) => {
     if (!on) return
-    if (e.pointerType === 'mouse') { use('keys'); mouse.on = true; mouse.x = e.clientX; mouse.y = e.clientY; if (e.button === 0) mouse.fire = true; if (e.button === 2) { held.bomb = 1; pressed.bomb = true } e.preventDefault(); return }
+    if (e.pointerType === 'mouse') { use('keys'); mouse.on = true; [mouse.x, mouse.y] = at(e); if (e.button === 0) mouse.fire = true; if (e.button === 2) { held.bomb = 1; pressed.bomb = true } e.preventDefault(); return }
     use('touch'); e.preventDefault()
     const b = e.target.closest?.('.act')
     if (b) { const n = b === dash ? 'dash' : b === bomb ? 'bomb' : 'take'; held[n] = e.pointerId; pressed[n] = true; b.classList.add('down'); return }
-    const w = root.clientWidth, h = root.clientHeight, s = e.clientX < w * .47 ? move : aim
+    const w = root.clientWidth, h = root.clientHeight, [x, y] = at(e), s = x < w * .47 ? move : aim
     if (s.id !== null) return
-    s.id = e.pointerId; s.x = clamp(e.clientX, 62, w - 62); s.y = clamp(e.clientY, 62, h - 62); s.dx = e.clientX - s.x; s.dy = e.clientY - s.y
+    s.id = e.pointerId; s.x = clamp(x, 62, w - 62); s.y = clamp(y, 62, h - 62); s.dx = x - s.x; s.dy = y - s.y
     if (s === aim) { s.t = performance.now(); s.far = 0 }
     place(s)
   })
   // Pointers are followed on the window, so a thumb that slides over a button keeps its stick.
   addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; if (on) { mouse.on = true } return }
+    const [x, y] = at(e)
+    if (e.pointerType === 'mouse') { mouse.x = x; mouse.y = y; if (on) { mouse.on = true } return }
     for (const s of [move, aim]) if (s.id === e.pointerId) {
-      s.dx = e.clientX - s.x; s.dy = e.clientY - s.y
+      s.dx = x - s.x; s.dy = y - s.y
       const n = Math.hypot(s.dx, s.dy); if (s === aim) s.far = Math.max(s.far, n)
-      if (n > REACH * 1.35) { const k = (n - REACH * 1.35) / n; s.x += s.dx * k; s.y += s.dy * k; s.dx = e.clientX - s.x; s.dy = e.clientY - s.y }
+      if (n > REACH * 1.35) { const k = (n - REACH * 1.35) / n; s.x += s.dx * k; s.y += s.dy * k; s.dx = x - s.x; s.dy = y - s.y }
       place(s)
     }
   })
