@@ -31,13 +31,16 @@ export function move(f, input, map, dt) {
     } else f.vx = approach(f.vx, 0, (f.ground ? BODY.groundBrake : BODY.airBrake) * grip * dt)
 
     f.vy += BODY.gravity * dt
-    const up = my < -0.35
+    // On the floor a thumb held a little high still means run. It takes a clear push up to leave, and less of one to stay up.
+    const up = my < -0.3 - (f.jet ? 0.32 : f.ground ? 0.42 : 0.36) * Math.abs(mx)
     f.jet = false
     if (up) {
       if (f.ground) { f.vy = -BODY.hop; f.ground = false; f.moved |= 2 }
       if (f.fuel > 0 || f.feather > 0) {
-        if (f.vy > -BODY.climb) f.vy = Math.max(-BODY.climb, f.vy - BODY.thrust * clamp((-my - 0.2) / 0.6, 0.55, 1) * dt)
-        if (!(f.feather > 0)) f.fuel = Math.max(0, f.fuel - BODY.burn * dt)
+        // How far the thumb is up sets how fast to climb: a little holds the height, all the way goes flat out.
+        const much = clamp((-my - 0.3) / 0.55, 0, 1), rise = BODY.sink - (BODY.sink + BODY.climb) * much
+        if (f.vy > rise) f.vy = Math.max(rise, f.vy - BODY.thrust * dt)
+        if (!(f.feather > 0)) f.fuel = Math.max(0, f.fuel - BODY.burn * (0.5 + 0.5 * much) * dt)
         f.jet = true
         f.rest = 0
       }

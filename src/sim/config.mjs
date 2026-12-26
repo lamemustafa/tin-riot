@@ -7,11 +7,12 @@ export const BODY = {
   hp: 130, regenAfter: 4, regen: 14,
   run: 345, groundAccel: 3400, groundBrake: 3900, airAccel: 2100, airBrake: 700,
   gravity: 1300, fall: 780,
-  hop: 330, thrust: 2650, climb: 455,
+  hop: 330, thrust: 2650, climb: 455, sink: 60,
   burn: 0.6, refuel: 1.05, refuelAir: 0.34, refuelWait: 0.12, refuelWaitAir: 0.45,
   dashSpeed: 860, dashTime: 0.15, dashWait: 1.5, dashExit: 0.5,
   step: 16, // small lips are climbed without a jump
   respawn: 1.6, safe: 1.4,
+  prize: 40, // health for beating a rival, with a full pack and a ready dash, so one fight can run into the next
 }
 
 export const BOMB = { max: 2, wait: 6, throw: 620, fuse: 1.15, radius: 125, damage: 62, push: 640, gravity: 1300, bounce: 0.45 }
@@ -19,18 +20,18 @@ export const BOMB = { max: 2, wait: 6, throw: 620, fuse: 1.15, radius: 125, dama
 // `tier` holds what scrap adds. Index 0 is the gun as found.
 export const GUNS = {
   popper: {
-    name: 'Popper', line: 'Never runs dry', ammo: Infinity, rate: 5.5, damage: 11, speed: 1050, life: 0.85, spread: 0.02,
-    pellets: 1, kick: 26, push: 60, shake: 1.6, radius: 4, length: 26, reach: 620,
+    name: 'Popper', line: 'Never runs dry', ammo: Infinity, rate: 5.5, damage: 11, speed: 1500, life: 0.6, spread: 0.02,
+    pellets: 1, kick: 26, push: 60, shake: 1.6, radius: 6, length: 26, reach: 620,
     tier: [{}, { pellets: 2, damage: 8 }, { pellets: 3, damage: 8, rate: 6.2 }], fan: 0.075,
   },
   rattler: {
-    name: 'Rattler', line: 'Spits hot nails', ammo: 90, rate: 13, damage: 7, speed: 1180, life: 0.62, spread: 0.075,
-    pellets: 1, kick: 30, push: 48, shake: 1.9, radius: 3, length: 34, reach: 560,
+    name: 'Rattler', line: 'Spits hot nails', ammo: 90, rate: 13, damage: 7, speed: 1650, life: 0.45, spread: 0.075,
+    pellets: 1, kick: 30, push: 48, shake: 1.9, radius: 5, length: 34, reach: 560,
     tier: [{}, { rate: 15.5, spread: 0.06 }, { rate: 17, spread: 0.06, seek: 3.2 }],
   },
   bellows: {
-    name: 'Bellows', line: 'Shoot down to leap', ammo: 14, rate: 1.55, damage: 10, speed: 1150, life: 0.27, spread: 0.05,
-    pellets: 8, fan: 0.055, kick: 430, push: 125, shake: 8, radius: 4, length: 24, reach: 270,
+    name: 'Bellows', line: 'Shoot down to leap', ammo: 14, rate: 1.55, damage: 10, speed: 1450, life: 0.22, spread: 0.05,
+    pellets: 8, fan: 0.055, kick: 430, push: 125, shake: 8, radius: 5, length: 24, reach: 270,
     tier: [{}, { pellets: 10 }, { pellets: 12, rate: 1.9, burn: 1 }],
   },
   longneck: {
@@ -45,7 +46,7 @@ export const GUNS = {
     tier: [{}, { split: 2 }, { split: 4 }],
   },
   magpie: {
-    name: 'Magpie', line: 'Banks off walls', ammo: 24, rate: 3.1, damage: 24, speed: 820, life: 1.7, spread: 0.01,
+    name: 'Magpie', line: 'Banks off walls', ammo: 24, rate: 3.1, damage: 24, speed: 1080, life: 1.4, spread: 0.01,
     pellets: 1, kick: 70, push: 210, shake: 3, radius: 9, length: 0, reach: 640, bounces: 3, bounce: 1,
     tier: [{}, { bounces: 5, damage: 26 }, { bounces: 6, damage: 26, seek: 2.4 }],
   },

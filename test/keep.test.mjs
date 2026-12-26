@@ -16,3 +16,6 @@ test('every sound is real: finite, loud enough to hear, not clipped', () => {
   for (const [name, voice] of Object.entries(VOICES)) { const s = typeof voice === 'function' ? voice() : voice; const d = s.data || s; assert.ok(d.length > RATE * 0.01, name); let top = 0; for (const v of d) { assert.ok(Number.isFinite(v), name); top = Math.max(top, Math.abs(v)) } assert.ok(top > 0.1 && top <= 1, `${name} ${top}`); n++ }
   assert.ok(n >= 40)
 })
+test('a runaway win raises the heat by two, a close one by one', () => {
+  assert.equal(record(fresh(), { place: 1, of: 6, easy: true }).heat, 5); assert.equal(record(fresh({ heat: HEAT }), { place: 1, of: 6, easy: true }).heat, HEAT)
+})

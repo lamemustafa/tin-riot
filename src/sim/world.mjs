@@ -80,6 +80,7 @@ function look(f, input) {
 
 export function act(world, f, input, map, dt) {
   look(f, input)
+  hold(world, f, input)
   f.moved = 0
   move(f, input, map, dt)
   if (f.moved & 1) say(world, 'dash', { id: f.id, x: f.x, y: f.y, dx: f.dx, dy: f.dy })
@@ -96,7 +97,7 @@ export function act(world, f, input, map, dt) {
     damage(world, f, fighter(world, f.burnBy), 9 * dt, 0, 0, 'bellows', true)
     if (f.dead > 0) return
   }
-  if (input.fire && f.cool <= 0) fire(world, f, input)
+  if ((input.fire || input.auto && worth(world, f)) && f.cool <= 0) fire(world, f, input)
   if (input.bomb && !f.bombHeld && f.bombs > 0) {
     f.bombs--; f.safe = 0
     const c = Math.cos(f.aim), s = Math.sin(f.aim)
@@ -109,8 +110,7 @@ export function act(world, f, input, map, dt) {
 
 function fire(world, f, input) {
   const g = gunStats(f.gun, power(f)), m = muzzle(world, f)
-  let aim = f.aim
-  if (input.assist) aim += bend(world, f, g, aim) * input.assist
+  const aim = f.aim
   f.cool = 1 / (g.rate * (f.overclock > 0 ? POWERS.overclock.rate : 1))
   f.safe = 0
   f.fired++
@@ -137,19 +137,28 @@ function muzzle(world, f) {
   return { x: f.x + dx * t, y: f.y + dy * t }
 }
 
-// How far to turn a thumb's aim so a near miss becomes a fair shot. Never more than a few degrees.
-function bend(world, f, g, aim) {
-  let best = 0.17, out = 0
+// Aim help. The rival nearest to the line of the gun is held: the gun turns to meet them, less and less towards the edge of the cone.
+// The one already held is let go later than a new one is taken, so the gun does not flicker between two.
+export function hold(world, f, input) {
+  const help = input.assist || 0, was = f.mark; f.mark = null
+  if (!help || f.dead > 0) return
+  const g = gunStats(f.gun, power(f)), aim = f.aim; let best = 1, out = 0
   for (const e of world.fighters) {
     if (e === f || !foes(e, f) || e.dead > 0) continue
     const d = Math.hypot(e.x - f.x, e.y - f.y)
     if (d > g.reach * 1.15 || d < 30) continue
     const t = Math.min(0.5, d / g.speed), drop = g.gravity ? 0.5 * g.gravity * t * t : 0
-    const off = turn(aim, Math.atan2(e.y + e.vy * t * 0.7 - drop - f.y, e.x + e.vx * t * 0.7 - f.x))
-    if (Math.abs(off) < best && clear(MAPS[world.map], f.x, f.y, e.x, e.y)) { best = Math.abs(off); out = off }
+    // Judged by the rival you can see, or the spot they are running to, whichever the thumb is nearer. The gun then goes to the spot.
+    const seen = turn(aim, Math.atan2(e.y - f.y, e.x - f.x)), spot = turn(aim, Math.atan2(e.y + e.vy * t * LEAD - drop - f.y, e.x + e.vx * t * LEAD - f.x))
+    const off = seen * spot < 0 ? 0 : Math.min(Math.abs(seen), Math.abs(spot))
+    const cone = Math.min(0.42, CONE + 20 / d) * (e.id === was ? 1.35 : 1), part = off / cone
+    if (part < best && clear(MAPS[world.map], f.x, f.y, e.x, e.y)) { best = part; out = spot; f.mark = e.id }
   }
-  return out
+  if (f.mark !== null) { f.aim += out * help * Math.min(1, (1 - best) / 0.4); f.face = Math.cos(f.aim) >= 0 ? 1 : -1 }
 }
+// Shooting by itself: only at a rival the gun is held on, never into a mirror or at someone still protected.
+function worth(world, f) { const e = f.mark !== null && fighter(world, f.mark); return !!e && !(e.mirror > 0) && !(e.safe > 0) }
+const CONE = 0.2, LEAD = 0.9
 
 function shot(world, f, data) {
   world.shots.push({ id: world.nextId++, by: f.id, team: f.team, level: power(f), age: 0, struck: [], ...data })
@@ -286,6 +295,7 @@ function beat(world, e, by, gun, px, py) {
     points = (1 + (marked ? 1 : 0)) * (over ? 2 : 1)
     revenge = by.nemesis === e.id
     if (revenge) by.nemesis = null
+    if (by.dead <= 0) { by.hp = Math.min(BODY.hp, by.hp + BODY.prize); by.fuel = 1; by.dashWait = 0 }
     by.points += points; by.kills++; by.streak++; by.best = Math.max(by.best, by.streak)
     e.nemesis = by.id
   }

@@ -44,9 +44,18 @@ await Promise.all([['turned', 390, 844], ['wide', 844, 390], ['small', 375, 550]
   check('a pressed button stays under the thumb', near(under, still[0], still[1]) && seen > .4, `${still.map(Math.round)} to ${under.map(Math.round)}, seen ${seen}`)
   await page.evaluate(() => { for (let i = 0; i < 110; i++) riot.advance(1 / 60, true) }); check('one tap on the left does not dash', !(await quick(3, wide * .2, high * .6, 1)))
   await page.waitForTimeout(300); let two = 'slow'; for (let i = 0; i < 5 && two === 'slow'; i++) { two = await quick(3, wide * .2, high * .6, 2); if (two === 'slow') await page.waitForTimeout(400) } check('two taps on the left dash', two === true, String(two)) // a busy computer can space the two taps too far apart, so that try does not count
-  // Thumb travel: a 28 px push fires on Short and not on Long.
-  const push = async (reach) => { await page.evaluate((r) => { riot.saved.reach = r; riot.input.layout() }, reach); await thumb('pointerdown', 4, wide * .7, high * .45); await thumb('pointermove', 4, wide * .7 - 28, high * .45); const r = await drive(); await thumb('pointerup', 4, 0, 0); await page.evaluate(() => { for (let i = 0; i < 40; i++) riot.advance(1 / 60, true) }); return r.fired }
-  const short = await push(0), long = await push(2); check('Short fires on a small push, Long does not', short > 0 && long === 0, `${short} ${long}`)
+  // Aim stick: a 28 px push fires on Quick and not on Steady.
+  const push = async (reach) => { await page.evaluate((r) => { riot.saved.aimReach = r; riot.saved.auto = false; riot.input.layout() }, reach); await thumb('pointerdown', 4, wide * .7, high * .45); await thumb('pointermove', 4, wide * .7 - 28, high * .45); const r = await drive(); await thumb('pointerup', 4, 0, 0); await page.evaluate(() => { for (let i = 0; i < 40; i++) riot.advance(1 / 60, true) }); return r.fired }
+  const short = await push(0), long = await push(2); check('Quick fires on a small push, Steady does not', short > 0 && long === 0, `${short} ${long}`)
+  // The gun points where the thumb points, in every direction and on a turned screen too.
+  const points = []
+  for (const [x, y] of [[46, 0], [0, -46], [-46, 0], [30, 34]]) {
+    await page.evaluate(() => { riot.saved.help = 0; riot.saved.aimReach = 1; riot.input.layout() })
+    await thumb('pointerdown', 4, wide * .7, high * .5); await thumb('pointermove', 4, wide * .7 + x, high * .5 + y)
+    const aim = await page.evaluate(() => { for (let i = 0; i < 20; i++) riot.advance(1 / 60, i > 0); Object.assign(riot.match.mine, { dead: 0, hp: 130 }); riot.advance(1 / 60, false); return riot.match.mine.aim }); await thumb('pointerup', 4, 0, 0)
+    points.push(Math.abs(Math.atan2(Math.sin(aim - Math.atan2(y, x)), Math.cos(aim - Math.atan2(y, x)))) * 57.3)
+  }
+  check('the gun points where the thumb points', Math.max(...points) < 4, points.map((v) => v.toFixed(1)).join(' ')); await page.evaluate(() => { riot.saved.help = 2; riot.saved.auto = true })
   // Left-handed: the right side moves, the left side aims, and the buttons change sides.
   await page.evaluate(() => { riot.saved.lefty = true; riot.saved.reach = 1; riot.input.layout() })
   const swap = await where('dash'); check('left-handed puts the buttons on the left', swap[0] < wide * .4, `${Math.round(swap[0])}`)
