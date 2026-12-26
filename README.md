@@ -14,6 +14,7 @@ Tin Riot is a working name. This is the first version, and it has had very littl
 | Aim and fire | Right thumb. Push further to fire | Mouse |
 | Dash and bomb | The two buttons. Two quick taps with the left thumb also dash | Shift and E |
 
+* Aim a Kettle or Magpie at a wall. The large dot marks the first bounce. Smaller colored dots show the way out. A moving rival, shot spread and tracking can change where the shot lands.
 * Run over a gun, a power-up or oil to take it. Oil repairs you.
 * Broken robots drop scrap. Five scrap changes your gun and twelve changes it again. You lose half when you fall.
 * Some shots follow you once a gun is fully built up. A dash shakes them off.
