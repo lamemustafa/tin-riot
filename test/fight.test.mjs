@@ -84,3 +84,24 @@ test('health comes back after a rest', () => {
 test('found guns are all different in how they shoot', () => {
   const kinds = FOUND_GUNS.map((id) => { const g = GUNS[id]; return [g.rate, g.speed, g.damage, g.pellets || 1].join() }); assert.equal(new Set(kinds).size, FOUND_GUNS.length)
 })
+test('running with the thumb a little high stays on the floor; a clear push up leaves it', () => {
+  const up = (deg) => { const { w, a } = facing(300), k = deg * Math.PI / 180; run(w, 0.5, { a: hold({ mx: Math.cos(k), my: -Math.sin(k) }) }); return !a.ground }
+  assert.equal(up(10), false); assert.equal(up(25), false); assert.equal(up(60), true)
+})
+test('half a push climbs slower than a full one', () => {
+  const rise = (my) => { const { w, a } = facing(300), y = a.y; run(w, 0.6, { a: hold({ my }) }); return y - a.y }
+  assert.ok(rise(-1) > rise(-0.6) * 1.4 && rise(-0.6) > 0)
+})
+test('the gun is drawn onto a rival near the aim, and not onto one far off it', () => {
+  const at = (deg) => { const { w, a } = facing(300); run(w, 0.3, { a: hold({ ax: Math.cos(deg * Math.PI / 180), ay: -Math.sin(deg * Math.PI / 180), assist: 1 }) }); return a.mark }
+  assert.equal(at(5), 'b'); assert.equal(at(50), null)
+})
+test('shooting by itself waits for a rival, and never shoots a mirror or a protected robot', () => {
+  const fired = (more) => { const { w, a, b } = facing(300, {}); Object.assign(b, more); run(w, 0.5, { a: hold({ ax: 1, assist: 1, auto: true }) }); return a.fired }
+  assert.ok(fired({}) > 0); assert.equal(fired({ mirror: 9 }), 0); assert.equal(fired({ safe: 9 }), 0)
+})
+test('beating a rival gives health, a full pack and a ready dash', () => {
+  const { w, a, b } = facing(130); a.hp = 50; a.fuel = 0.1; a.dashWait = 1.4; b.hp = 5
+  run(w, 1, { a: hold({ ax: 1, fire: true }) }, () => !(b.dead > 0) || false)
+  assert.ok(b.dead > 0); assert.ok(Math.abs(a.hp - 50 - BODY.prize) < 3, String(a.hp)); assert.equal(a.fuel, 1); assert.equal(a.dashWait, 0)
+})

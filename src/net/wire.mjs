@@ -3,7 +3,7 @@ import { MAPS } from '../sim/map.mjs'
 // The two messages phones trade during a match, packed small so they fit in one or two packets.
 //   thumbs    friend -> host, 60 a second: the last few inputs, so a lost packet costs nothing
 //   picture   host -> friend, 30 a second: the whole match as it stands, plus events until they are confirmed
-export const VERSION = 2
+export const VERSION = 3
 const KINDS = [...GUN_IDS, 'bomb', 'drip'], ITEMS = ['gun', 'power', 'oil'], TYPES = [...GUN_IDS, ...POWER_IDS, 'oil'], PHASES = ['count', 'play', 'over'], NONE = 255
 const P = 8, V = 8, A = 10000
 // What the friend's phone needs exactly, to replay its own moves and land in the same place.
@@ -31,16 +31,16 @@ export const THUMBS = 1, PICTURE = 2
 
 // Both phones must move by exactly the same numbers, so thumbs are rounded before anyone uses them.
 const h = (v) => Math.max(-1, Math.min(1, Math.round((v || 0) * 100) / 100)) || 0
-export const round = (o) => ({ mx: h(o.mx), my: h(o.my), ax: h(o.ax), ay: h(o.ay), fire: !!o.fire, dash: !!o.dash, bomb: !!o.bomb, take: !!o.take, assist: h(o.assist) })
+export const round = (o) => ({ mx: h(o.mx), my: h(o.my), ax: h(o.ax), ay: h(o.ay), fire: !!o.fire, dash: !!o.dash, bomb: !!o.bomb, take: !!o.take, auto: !!o.auto, assist: h(o.assist) })
 
 export function packThumbs(seen, list) {
   const w = pen(256); w.u8(THUMBS); w.u32(seen); w.u32(list.at(-1).seq); w.u8(list.length)
-  for (const { input: o } of list) { w.i8(o.mx * 100); w.i8(o.my * 100); w.i8(o.ax * 100); w.i8(o.ay * 100); w.u8(o.fire | o.dash << 1 | o.bomb << 2 | o.take << 3); w.u8(o.assist * 100) }
+  for (const { input: o } of list) { w.i8(o.mx * 100); w.i8(o.my * 100); w.i8(o.ax * 100); w.i8(o.ay * 100); w.u8(o.fire | o.dash << 1 | o.bomb << 2 | o.take << 3 | o.auto << 4); w.u8(o.assist * 100) }
   return w.done()
 }
 export function readThumbs(buffer) {
   const r = eye(buffer); r.u8(); const seen = r.u32(), last = r.u32(), n = r.u8(), list = []
-  for (let i = 0; i < n; i++) { const o = { mx: r.i8() / 100, my: r.i8() / 100, ax: r.i8() / 100, ay: r.i8() / 100 }, b = r.u8(); list.push({ seq: last - n + 1 + i, input: round({ ...o, fire: b & 1, dash: b & 2, bomb: b & 4, take: b & 8, assist: r.u8() / 100 }) }) }
+  for (let i = 0; i < n; i++) { const o = { mx: r.i8() / 100, my: r.i8() / 100, ax: r.i8() / 100, ay: r.i8() / 100 }, b = r.u8(); list.push({ seq: last - n + 1 + i, input: round({ ...o, fire: b & 1, dash: b & 2, bomb: b & 4, take: b & 8, auto: b & 16, assist: r.u8() / 100 }) }) }
   return { seen, list }
 }
 

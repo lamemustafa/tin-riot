@@ -59,9 +59,11 @@ function pause() { if (mode !== 'match' || ending) return; paused = match.solo; 
 function resume() { paused = false; menu.hide(); input.active(true); last = performance.now() }
 // The last screen, drawn again when a friend asks for another match or leaves
 function ended() { if (!match.solo) { result.wait = together.wait; result.note = together.wish } menu.over(result) }
+// Twice the points of the next robot means the rivals were too soft, so the heat goes up by two.
+const runaway = (world) => { const [a, b] = standings(world); return a.points >= 8 && a.points >= b.points * 2 }
 function finish() {
   mode = 'over'; const { beat, lost } = tally.byRival(match.world), r = tally.result(match.world)
-  if (match.solo) r.change = record(saved, { place: r.place, of: r.of, beat, lost }).change
+  if (match.solo) r.change = record(saved, { place: r.place, of: r.of, beat, lost, easy: runaway(match.world) }).change
   r.rival = tally.result(match.world, saved.rivals).rival; save()
   clearFor(false); result = r; ended(); sound.mood('over')
 }
