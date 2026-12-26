@@ -135,7 +135,7 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
     const a = anim(f), p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t), L = f.look
     a.sv += (-a.squash * 260 - a.sv * 17) * dt; a.squash = clamp(a.squash + a.sv * dt, -0.32, 0.36)
     a.lean = lerp(a.lean, clamp(f.vx / 1500, -0.3, 0.3) + (f.jet ? f.face * 0.05 : 0), 1 - Math.exp(-dt * 12))
-    a.aim = turnTo(a.aim, f.aim, 1 - Math.exp(-dt * 32)); a.kick *= Math.exp(-dt * 13); a.flash = Math.max(0, a.flash - dt * 13); a.hurt = Math.max(0, (a.hurt || 0) - dt); a.happy = Math.max(0, a.happy - dt); a.bar = Math.max(0, a.bar - dt); a.ghost = Math.max(0, a.ghost - dt)
+    a.aim = turnTo(a.aim, f.aim, 1 - Math.exp(-dt * (f.id === me ? 75 : 32))); a.kick *= Math.exp(-dt * 13); a.flash = Math.max(0, a.flash - dt * 13); a.hurt = Math.max(0, (a.hurt || 0) - dt); a.happy = Math.max(0, a.happy - dt); a.bar = Math.max(0, a.bar - dt); a.ghost = Math.max(0, a.ghost - dt)
     a.blink -= dt; if (a.blink < -0.13) a.blink = rnd(1.6, 5)
     if (f.ground) a.phase += Math.abs(f.vx) * dt * 0.052
     if (f.dead > 0) return
