@@ -77,3 +77,38 @@ main { width: min(100%, 370px); display: grid; gap: 11px } footer { font-size: 1
 }
 .name:focus-within { box-shadow: 0 0 0 3px #6fe3f2 }
 .name input:focus, .name input:focus-visible { outline: none }
+
+/* Browser controls stay off the arena. Room guests can fill the screen before the host starts. */
+.window, .toggles .window { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 44px; min-height: 44px; padding: 10px 13px; font: bold 14px/1.1 system-ui, sans-serif; white-space: nowrap; border-radius: 15px; background: #183344; color: var(--sky) }
+.window svg { width: 21px; height: 21px }
+.room-title { display: flex; justify-content: space-between; gap: 6px; align-items: center }
+.room-title .window { padding: 8px; background: #2b4c5c }
+.room-title .window span { display: none }
+#screen-help { margin: auto; padding: 20px; width: min(360px, 90vw); max-height: 85dvh; border: 2px solid #44657a; background: var(--ink); color: var(--cream); border-radius: 22px; text-align: left; touch-action: pan-y }
+#screen-help::backdrop { background: #071a29aa }
+#screen-help p { margin: 12px 0; line-height: 1.45 }
+#screen-help h2 { font: 26px Lilita, sans-serif; color: var(--gold) }
+@container (orientation: landscape) and (max-height: 520px) {
+  #menu[data-screen="home"] { grid-template: minmax(min-content, 1fr) auto auto / 1fr 1.08fr; gap: 10px 20px; padding: calc(var(--t) + 12px) calc(var(--r) + 16px) calc(var(--b) + 12px) calc(var(--l) + 16px) }
+  #menu[data-screen="home"] main { grid-area: 1 / 2 / 4 / 3; margin: 0; justify-self: center }
+  #menu[data-screen="home"] .toggles { grid-area: 2 / 1; position: static }
+  #menu[data-screen="home"] header { grid-area: 1 / 1; margin-top: 4cqh }
+  #menu[data-screen="home"] footer { justify-self: center; grid-area: 3 / 1 }
+  #menu[data-screen="home"] h1 { font-size: clamp(42px, min(23cqh, 9cqw), 94px) }
+  #menu[data-screen="home"] header p { font-size: clamp(12px, 1.9cqw, 16px) }
+}
+@container (orientation: landscape) and (max-height: 335px) {
+  #menu[data-screen="home"] main { gap: 7px }
+  #menu[data-screen="home"] .looks { max-width: 340px; width: 100%; justify-self: center }
+  #menu[data-screen="home"] .big { padding-block: 4px 6px; min-height: 50px; font-size: 23px }
+  #menu[data-screen="home"] .second { min-height: 44px; padding-block: 4px }
+  #menu[data-screen="home"] .name input { height: 38px }
+}
+@container (max-width: 650px) and (orientation: landscape) {
+  .toggles { gap: 5px }
+  #menu[data-screen="home"] .toggles .window span { display: none }
+  #menu[data-screen="home"] .toggles .window { padding: 9px }
+}
+@container (orientation: portrait) {
+  #menu[data-screen="home"] header { margin-top: max(54px, 8cqh) }
+}

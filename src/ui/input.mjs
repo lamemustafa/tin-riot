@@ -61,18 +61,27 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
     if (move.id === e.pointerId) { const now = e.timeStamp; left = move.far < 14 && now - move.t < 200 ? now : 0; drop(move) }
     for (const [n, b] of [['dash', dash], ['bomb', bomb], ['take', swap]]) if (held[n] === e.pointerId) { held[n] = 0; b.classList.remove('pressed') }
   }
-  addEventListener('pointerup', up); addEventListener('pointercancel', up)
+  addEventListener('pointerup', up)
+  // The browser can take a pointer back while rotating or hiding its bars.
+  // Drop just that thumb before cleanup so a cancelled press is never a tap.
+  addEventListener('pointercancel', (e) => {
+    if (aim.id === e.pointerId) drop(aim)
+    if (move.id === e.pointerId) { left = wish = 0; drop(move) }
+    for (const key of Object.keys(held)) if (held[key] === e.pointerId) pressed[key] = false
+    if (e.pointerType === 'mouse') mouse.fire = false
+    up(e)
+  })
   const codes = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyW: 'u', ArrowUp: 'u', Space: 'u', KeyS: 'd', ArrowDown: 'd', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'bomb', KeyF: 'take' }
   addEventListener('keydown', (e) => { if (e.target.closest?.('input')) return; onKey(e); const c = codes[e.code]; if (!on || !c) return; e.preventDefault(); use('keys'); if (!e.repeat && pressed[c] !== undefined) pressed[c] = true; keys.add(c) })
   addEventListener('keyup', (e) => keys.delete(codes[e.code]))
-  const clear = () => { keys.clear(); mouse.fire = false; drop(move); drop(aim); held.dash = held.bomb = held.take = 0; tap = wish = left = 0; for (const b of [dash, bomb, swap]) b.classList.remove('pressed') }
+  const clear = () => { keys.clear(); mouse.fire = false; drop(move); drop(aim); held.dash = held.bomb = held.take = 0; pressed.dash = pressed.bomb = pressed.take = false; tap = wish = left = 0; for (const b of [dash, bomb, swap]) b.classList.remove('pressed') }
   addEventListener('blur', clear)
   // Stops a phone from scrolling, zooming or opening its long-press menu during a match.
   for (const t of ['touchstart', 'touchmove', 'gesturestart', 'dblclick']) document.addEventListener(t, (e) => { if (on && !e.target.closest?.('[data-free]')) e.preventDefault() }, { passive: false })
   root.addEventListener('contextmenu', (e) => e.preventDefault())
   show(); layout()
   return {
-    layout, arrange(v) { arranging = v; drag = null; root.classList.toggle('arrange', v); for (const b of [dash, bomb]) b.classList.remove('pressed') },
+    layout, release() { clear(); drag = null }, arrange(v) { arranging = v; drag = null; root.classList.toggle('arrange', v); for (const b of [dash, bomb]) b.classList.remove('pressed') },
     dash, bomb, swap, get mode() { return mode },
     active(v) { on = v; if (!v) clear(); show() },
     // where = my place on the screen in CSS pixels, for the mouse

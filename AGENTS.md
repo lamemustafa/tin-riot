@@ -25,6 +25,7 @@ Changes to packet fields require a host and guest compatibility check. Check src
 | --- | --- |
 | Is `docs/` current, and do the tests pass? | `npm run verify` |
 | How do matches between rivals come out? | `node tools/match.mjs` |
+| Can players tap Pause, turn the phone and enter or leave full screen? | `node tools/phone.mjs chromium` and `node tools/phone.mjs webkit` |
 | Does a whole match work in a browser? | `node tools/play.mjs webkit held` |
 | Can two browsers join one match? | `node tools/pair.mjs chromium webkit` |
 | What if the friend never comes, or leaves? | `node tools/apart.mjs` |

@@ -1,28 +1,39 @@
-// The game is played sideways. On a phone held upright the whole stage is turned a quarter, so the picture says "turn me".
-// Where the phone lets us, begin() also asks it to stay sideways; the stage then stands straight by itself.
+import { createScreen, screenLight } from './screen.mjs'
+
+// Use the glass actually left by browser bars and the keyboard. A phone held
+// upright can still play sideways without OS orientation lock.
 export function createStage(root, { upright = () => false } = {}) {
-  const touch = matchMedia('(pointer: coarse)').matches; let turned = false, typing = false, w = 0, h = 0
+  const touch = matchMedia('(pointer: coarse)').matches
+  let turned = false, typing = false, w = 0, h = 0, x = 0, y = 0, pending = 0
   function fit() {
-    const W = innerWidth, H = innerHeight, turn = touch && !typing && !upright() && H > W
-    if (turn === turned && W === w && H === h) return
-    turned = turn; w = W; h = H; root.classList.toggle('turned', turn)
-    root.style.cssText = turn ? `width:${H}px;height:${W}px;transform:translate(${W}px,0) rotate(90deg)` : ''
+    const viewport = window.visualViewport
+    const W = Math.round(viewport?.width ?? innerWidth), H = Math.round(viewport?.height ?? innerHeight)
+    const X = Math.round(viewport?.offsetLeft || 0), Y = Math.round(viewport?.offsetTop || 0)
+    const turn = touch && !typing && !upright() && H > W
+    if (!W || !H || (turn === turned && W === w && H === h && X === x && Y === y)) return
+    if (w && (turned !== turn || (W > H) !== (w > h))) root.dispatchEvent(new Event('reorient'))
+    turned = turn; w = W; h = H; x = X; y = Y
+    root.classList.toggle('turned', turn)
+    Object.assign(root.style, {
+      left: x + 'px', top: y + 'px', width: (turn ? H : W) + 'px', height: (turn ? W : H) + 'px',
+      transform: turn ? `translate(${W}px,0) rotate(90deg)` : '',
+    })
+    if (typing) document.activeElement?.scrollIntoView?.({ block: 'nearest' })
+    root.dispatchEvent(new Event('refit'))
   }
-  for (const [on, k] of [[window, 'resize'], [window, 'orientationchange'], [document, 'fullscreenchange']]) on.addEventListener(k, () => { fit(); setTimeout(fit, 250) })
-  // The keyboard always comes up the way the phone is held, so the page stands up while a name is typed.
+  function queue() {
+    if (!pending) pending = requestAnimationFrame(() => { pending = 0; fit() })
+  }
+  for (const event of ['resize', 'scroll']) window.visualViewport?.addEventListener(event, queue)
+  window.addEventListener('resize', queue)
+  window.addEventListener('orientationchange', () => { queue(); setTimeout(fit, 250) })
+  window.addEventListener('pageshow', queue)
   root.addEventListener('focusin', (e) => { if (e.target.matches('.name input')) { typing = true; fit() } })
   root.addEventListener('focusout', () => { typing = false; setTimeout(fit, 60) })
   fit()
   return {
     fit, get turned() { return turned },
-    // A place on the glass, as a place on the stage
-    at: (e) => turned ? [e.clientY, w - e.clientX] : [e.clientX, e.clientY],
-    // Asks for the whole screen, sideways. Phones that refuse keep the turned stage.
-    async fill() {
-      if (!touch) return
-      try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) } catch {}
-      try { if (upright()) screen.orientation?.unlock?.(); else if (document.fullscreenElement) await screen.orientation?.lock?.('landscape') } catch {}
-      fit()
-    },
+    at: (e) => turned ? [e.clientY - y, w - e.clientX + x] : [e.clientX - x, e.clientY - y],
+    ...createScreen(fit, upright), light: screenLight(),
   }
 }

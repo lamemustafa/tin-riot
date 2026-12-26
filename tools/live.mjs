@@ -2,7 +2,7 @@
 // node tools/live.mjs [solo|pair] [engine] [second engine] [address]
 import { launch } from './browser.mjs'
 import { mkdirSync } from 'node:fs'
-const [kind = 'solo', a = 'chromium', b = a, at = 'https://lamemustafa.github.io/tin-riot/'] = process.argv.slice(2), errors = [], opened = []
+const [kind = 'solo', a = 'chromium', b = a, at = 'https://tin-riot.pages.dev/'] = process.argv.slice(2), errors = [], opened = []
 let failed = 0
 const ok = (name, yes, more = '') => { if (!yes) failed++; console.log(`${yes ? 'ok  ' : 'FAIL'} ${name} ${more}`) }
 const until = async (page, fn, ms = 30000) => { const t = Date.now(); try { await page.waitForFunction(fn, null, { timeout: ms, polling: 200 }); return Date.now() - t } catch { return -1 } }
