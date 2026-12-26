@@ -3,11 +3,16 @@
 import { launch } from './browser.mjs'
 import { mkdirSync } from 'node:fs'
 const engine = process.argv[2] || 'chromium', only = process.argv[3], address = process.argv[4] || 'http://127.0.0.1:4480/'
+const shapes = [['held', 390, 844], ['wide', 844, 390], ['small', 375, 550], ['upright', 390, 844]].filter((s) => !only || s[0] === only)
+if (!shapes.length) {
+  console.error('Choose held, wide, small or upright, or omit the size to test all four.')
+  process.exit(1)
+}
 mkdirSync('shots', { recursive: true })
 const browser = await launch(engine), bad = []
 let failed = 0
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} ${more}`) }
-for (const [label, width, height] of [['held', 390, 844], ['wide', 844, 390], ['small', 375, 550], ['upright', 390, 844]].filter((s) => !only || s[0] === only)) {
+for (const [label, width, height] of shapes) {
   const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })).newPage()
   page.on('pageerror', (e) => bad.push(`${label}: ${e.message} ${e.stack?.split('\n')[1] || ''}`)); page.on('console', (m) => { if (m.type() === 'error') bad.push(`${label}: ${m.text()}`) })
   const shot = (n) => page.screenshot({ path: `shots/${engine}-${label}-${n}.png` })
