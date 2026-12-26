@@ -41,6 +41,7 @@ function home(quiet = false) {
   watch = 'a'; watchFor = 9; scene.reset(match.world, null); clearFor(false); if (!quiet) menu.home(); sound.mood('menu')
 }
 function clearFor(on) {
+  stage.light(on)
   paused = false; spare = freeze = slow = ending = 0; hudBox.classList.toggle('on', on); stop.classList.toggle('on', on); input.active(on); teach.classList.remove('on'); lesson = null; sound.thrust(0)
 }
 // Starts any match: { world, me, tick, stop, solo, mine }
@@ -52,11 +53,10 @@ function begin(next) {
   for (const b of [teach, hudBox]) b.classList.toggle('lefty', !!saved.lefty && input.mode === 'touch')
   if (!saved.taught) { lesson = { move: 0, fire: 0 }; const touch = input.mode === 'touch'; teach.innerHTML = touch ? '<div><i></i><b>Move</b>Push up to fly<br>Tap twice to dash</div><div class="r"><i></i><b>Aim</b>Push further to fire</div>' : '<div><b>W A S D</b>Hold W to fly. Shift dashes.</div><div class="r"><b>Mouse</b>Aim and click to fire. E throws a bomb.</div>'; teach.classList.add('on') }
   if (input.mode === 'touch') stage.fill()
-  navigator.wakeLock?.request('screen').catch(() => {})
 }
 const solo = () => begin(createLocal({ players: lineup(people(), { rivals: saved.rivals, seed: seed() }), seed: seed(), heat: saved.heat, time: minutes() * 60 }))
-function pause() { if (mode !== 'match' || ending) return; paused = match.solo; input.active(false); menu.pause(!match.solo); if (paused) { sound.thrust(0); sound.mood('menu') } }
-function resume() { paused = false; menu.hide(); input.active(true); last = performance.now() }
+function pause() { if (mode !== 'match' || ending) return; paused = match.solo; stage.light(false); input.active(false); menu.pause(!match.solo); if (paused) { sound.thrust(0); sound.mood('menu') } }
+function resume() { paused = false; stage.light(true); menu.hide(); input.active(true); last = performance.now() }
 // The last screen, drawn again when a friend asks for another match or leaves
 function ended() { if (!match.solo) { result.wait = together.wait; result.note = together.wish } menu.over(result) }
 function finish() {
@@ -75,6 +75,7 @@ function set(k) {
   if (k === 'calm') scene.calmer(saved.calm || still); else if (k === 'upright') { stage.fit(); if (document.fullscreenElement) stage.fill() } else if (k === 'buzz') { if (saved.buzz) navigator.vibrate?.(20) } else if (k === 'minutes') together.changed(); else input.layout()
 }
 const menu = createMenu($('menu'), faces, {
+  screen: stage.toggle,
   tap: () => { sound.unlock(); sound.play('tap', { gain: .5 }) }, sound: () => sound.set(saved.sound, saved.music), set,
   setup: () => { input.arrange(false); menu.setup(menu.screen === 'home' || menu.screen === 'pause' ? menu.screen : null) }, arrange: () => { menu.arrange(); input.arrange(true) }, reset: () => { save({ dash: null, bomb: null }); input.layout() },
   done: () => { save(); menu.from === 'pause' ? menu.pause(!match.solo) : menu.home() },
@@ -82,6 +83,10 @@ const menu = createMenu($('menu'), faces, {
   friend: () => together.create(), share: () => together.share(), sides: (v) => together.sides(v), start: () => together.start(), retry: () => together.retry(),
 })
 stop.addEventListener('click', pause)
+$('stage').addEventListener('reorient', () => input.release())
+let dirty = true
+$('stage').addEventListener('refit', () => { dirty = true })
+$('view').addEventListener('webglcontextrestored', () => { dirty = true })
 document.addEventListener('visibilitychange', () => { together.seen(!document.hidden); behind(document.hidden && mode !== 'home' && !match.solo); if (document.hidden) { if (mode === 'match' && match.solo) pause(); sound.rest(true) } else { sound.rest(false); last = performance.now() } })
 for (const t of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, () => sound.unlock(), { capture: true })
 
@@ -120,8 +125,13 @@ function steady(ms) {
 }
 function frame(now) {
   requestAnimationFrame(frame)
+  // No need to submit the same frozen solo picture every refresh. Keep the
+  // lobby moving at 30 Hz and measure drawing quality only while playing.
+  if (paused && !dirty || mode === 'home' && !dirty && now - last < 32) return
   const ms = now - last; last = now; const real = Math.min(.1, ms / 1000)
-  advance(real); steady(ms)
+  dirty = false
+  advance(real)
+  if (!paused && mode === 'match') steady(ms)
 }
 function advance(real, unseen = false) {
   const w = match.world

@@ -1,10 +1,16 @@
 # Tin Riot
 
-[Play Tin Riot](https://lamemustafa.github.io/tin-riot/)
+[Play Tin Riot](https://tin-riot.pages.dev/)
 
 Six tin robots fight in an overgrown glasshouse. A match lasts two, three or five minutes. It runs in the browser on a phone or a computer. You do not need to install anything or create an account.
 
 Tin Riot is a working name. This is the first version, and it has had very little play by real people.
+
+## On a phone
+
+Turn your phone sideways. Tap **Full screen** on the opening screen, in the room or from Pause. A guest can do this before the host starts. You can play directly in the browser even if it only offers **Screen tips**. For an optional view without browser bars on iPhone, [open the page as a web app in Safari](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
+
+![Tin Riot on a phone in landscape, with robot choices and two play buttons](design/phone.jpg)
 
 ## How to play
 
