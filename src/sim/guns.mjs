@@ -1,5 +1,5 @@
 // Guns: firing, aim help, and everything that flies until it hits.
-import { BODY, POWERS, gunStats } from './config.mjs'
+import { BODY, GUNS, POWERS, STEP, gunStats } from './config.mjs'
 import { MAPS, clear, rayMap } from './map.mjs'
 import { clamp, random, sweepBox, turn } from './math.mjs'
 import { say, fighter, foes, power } from './rules.mjs'
@@ -87,6 +87,42 @@ function steer(world, s, map, dt) {
   if (dodged) { s.seek = 0; return } // a dash shakes it off for good
   const v = Math.hypot(s.vx, s.vy), n = a + clamp(to, -s.seek * dt, s.seek * dt)
   s.vx = Math.cos(n) * v; s.vy = Math.sin(n) * v
+}
+
+// The center of a bank shot against terrain only. No aim assist, random
+// spread, seeking or fighter prediction. Trace at most one bank and one
+// short exit leg. Reuse the actual muzzle, fixed step and collision solver.
+export function traceBank(mapId, gun, x, y, aim, visit) {
+  const g = GUNS[gun]
+  if (!g?.bounces) return
+  const world = { map: mapId, fighters: [], events: [] }
+  const shot = {
+    ...muzzle(world, { x, y, aim }), kind: gun, radius: g.radius,
+    vx: Math.cos(aim) * g.speed, vy: Math.sin(aim) * g.speed,
+    gravity: g.gravity || 0, bounce: g.bounce, bounces: 1, damage: g.damage,
+  }
+  let next = 29, length = 0, stop = 490
+  for (let tick = 0; tick < 48 && length < stop; tick++) {
+    const ox = shot.x, oy = shot.y
+    shot.vy += shot.gravity * STEP
+    const flying = fly(world, shot, MAPS[mapId], STEP)
+    const contact = world.events[0]
+    if (contact?.k === 'bounce') {
+      world.events.length = 0
+      if (tick < 2) return // muzzle against a solid
+      visit(contact.x, contact.y, 'bank')
+      stop = Math.min(stop, length + 146)
+      next = length + 32
+    }
+    if (!flying) return
+    const segment = Math.hypot(shot.x - ox, shot.y - oy)
+    if (length + segment >= next && next <= stop && segment) {
+      const t = (next - length) / segment
+      visit(ox + (shot.x - ox) * t, oy + (shot.y - oy) * t, shot.bounces ? 'aim' : 'exit')
+      next += 25
+    }
+    length += segment
+  }
 }
 
 // Returns false once the shot is used up.

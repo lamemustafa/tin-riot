@@ -10,11 +10,25 @@ Everything on `main` goes live to players within a few minutes. Send each change
 4. **Build and check.** Run `npm run build` and `npm run verify`. Commit `docs/` with its sources.
 5. **Open the pull request.** Say what players will notice and what you did not check. Add a picture if the screen changed.
 
+GitHub requires an up-to-date branch, the verify check and resolved review conversations. A contributor needs one approval. A repository administrator may skip the approval on a pull request. Neither can skip the check or push straight to main. Merge by squash.
+
 The owner decides when a change is released. Do not merge someone else's pull request unless they asked you to.
 
-## When two branches clash
+## When two branches overlap
 
 `docs/` is generated, so do not merge it by hand. Bring in `main`, settle the source files, then run `npm run build` and `npm run verify`.
+
+For two people or agents working at once, start the second job in a separate directory.
+
+```sh
+git fetch origin main
+git worktree add -b game/short-name ../tin-short-name origin/main
+cd ../tin-short-name
+npm ci --ignore-scripts
+PORT=4481 npm run dev
+```
+
+Use that port for browser tests, for example `node tools/play.mjs chromium wide http://127.0.0.1:4481/`. Check the new page after a merge. A rollback is a pull request that reverts the source change and rebuilds the page.
 
 ## What we look for
 

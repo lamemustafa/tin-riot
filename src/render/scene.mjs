@@ -2,6 +2,8 @@ import { createGl } from './gl.mjs'
 import { createAtlas } from './atlas.mjs'
 import { LOOKS, rgb, seeded } from './paint.mjs'
 import { paintBackdrop, paintLevel, plants } from './scenery.mjs'
+import { shotFeedback } from './feedback.mjs'
+import { traceBank } from '../sim/world.mjs'
 import { MAPS } from '../sim/map.mjs'
 import { BODY, GUNS, POWERS } from '../sim/config.mjs'
 import { follow } from './view.mjs'
@@ -19,13 +21,13 @@ function keep(list, live) { let n = 0; for (const b of list) if (live(b)) list[n
 export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
   const gl = createGl(canvas), atlas = createAtlas(gl, { font }), put = atlas.put
   gl.load(2, paintBackdrop(), true)
-  let map, solids, green = [], level = '', me = null, time = 0, trauma = 0, punch = 0, friend = null
+  let map, solids, green = [], level = '', me = null, time = 0, friend = null
   const cam = { x: 0, y: 0, pull: 1, vw: 0, vh: 0, set: false }
   let bits = [], words = [], anims = new Map(), prev = new Map(), was = new Map(), sway = 0
   let sharp = 1, dpr = 1
 
   const reset = (world, meId) => {
-    map = MAPS[world.map]; me = meId; solids = map.solids; bits = []; words = []; anims = new Map(); prev = new Map(); was = new Map(); cam.set = false; trauma = 0
+    map = MAPS[world.map]; me = meId; solids = map.solids; bits = []; words = []; anims = new Map(); prev = new Map(); was = new Map(); cam.set = false
     if (level !== world.map) { level = world.map; gl.load(1, paintLevel(map, Math.min(1.4, (gl.max || 4096) / map.w)), true); green = plants(map) }
     friend = world.fighters.find((f) => f.id !== meId && f.team === world.fighters.find((g) => g.id === meId)?.team)?.id ?? null
     const tags = world.fighters.map((f) => ['tag' + f.id, f.name, 13, f.id === meId ? '#ffffff' : f.id === friend ? '#a9ffd0' : '#ffe9dc'])
@@ -43,15 +45,14 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
   }
   const inside = (x, y) => { for (const b of solids) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return b; return null }
   const near = (x, y) => cam.set && Math.abs(x - cam.x) < cam.vw * 0.62 && Math.abs(y - cam.y) < cam.vh * 0.62
-  const shake = (n, x, y) => { const d = x === undefined ? 0 : Math.hypot(x - cam.x, y - cam.y); trauma = Math.min(1, trauma + n * clamp(1.25 - d / 700, 0, 1) * (calm ? 0.3 : 1)) }
   const sparks = (x, y, n, k, a = null, speed = 420, wide = 0.7) => { for (let i = 0; i < n; i++) { const t = a === null ? rnd(0, 6.283) : a + rnd(-wide, wide), v = speed * rnd(0.35, 1); add('spark', x, y, { vx: Math.cos(t) * v, vy: Math.sin(t) * v, turn: t, follow: true, life: rnd(0.14, 0.34), drag: 5, s0: rnd(0.4, 0.85), s1: 0.15, tint: k, light: 0.8 }) } }
   const smoke = (x, y, n, size, k = SMOKE, up = 40) => { for (let i = 0; i < n; i++) { const t = rnd(0, 6.283), v = rnd(20, 90) * size; add('puff' + (i % 3), x + Math.cos(t) * 8 * size, y + Math.sin(t) * 8 * size, { vx: Math.cos(t) * v, vy: Math.sin(t) * v - up, turn: t, spin: rnd(-2, 2), life: rnd(0.35, 0.75), drag: 3.4, s0: size * rnd(0.5, 0.85), s1: size * 1.15, a: 0.8, tint: k }) } }
-  const flashAt = (x, y, size, k, life = 0.12) => add('glow', x, y, { life, s0: size, s1: size * 0.5, tint: k, light: 1 })
+  const flashAt = (x, y, size, k, life = 0.12) => !calm && add('glow', x, y, { life, s0: size, s1: size * 0.5, tint: k, light: 1 })
 
   const on = {
     fire(e, w) {
-      const g = GUNS[e.gun], k = tint[e.gun], big = g.shake * (1 + e.level * 0.25), f = w.fighters.find((p) => p.id === e.id), a = f && anim(f)
-      if (a) { a.kick = Math.min(1.6, a.kick + 0.5 + big * 3); a.sv -= big * 3 }
+      const feedback = shotFeedback(e.gun, e.level, calm), k = tint[e.gun], f = w.fighters.find((p) => p.id === e.id), a = f && anim(f)
+      if (a) { a.kick = Math.min(1.6, a.kick + feedback.recoil); a.sv -= feedback.squash }
       if (!near(e.x, e.y)) return
       const x = e.x + Math.cos(e.a) * 9, y = e.y + Math.sin(e.a) * 9, s = e.gun === 'rattler' ? 0.5 : e.gun === 'popper' ? 0.5 : e.gun === 'magpie' ? 0.6 : 0.95
       add('muzzle', x, y, { life: 0.07, s0: s * rnd(0.85, 1.2) * (1 + e.level * 0.15), s1: s * 0.5, turn: e.a, tint: k, light: 0.55 }); add('muzzle', x, y, { life: 0.05, s0: s * 0.6, s1: s * 0.3, turn: e.a, light: 0.3 })
@@ -59,18 +60,16 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
       if (e.gun !== 'popper' && e.gun !== 'kettle' && e.gun !== 'magpie') add('casing', e.x - Math.cos(e.a) * 20, e.y - Math.sin(e.a) * 20, { vx: -Math.cos(e.a) * 90 + rnd(-50, 50), vy: rnd(-260, -150), fall: 900, life: 0.45, spin: rnd(-20, 20), bounce: true, s0: e.gun === 'rattler' ? 0.8 : 1.25, s1: 0.8 })
       if (e.gun === 'bellows' || e.gun === 'longneck') { sparks(x, y, e.gun === 'bellows' ? 9 : 5, k, e.a, 620, 0.45); smoke(x, y, 3, 0.5) }
       if (e.gun === 'kettle') smoke(x, y, 3, 0.55)
-      if (e.id === me) { shake(big * 0.55); punch = Math.max(punch, big * 0.5) }
     },
     hit(e, w) {
       const f = w.fighters.find((p) => p.id === e.id), a = f && anim(f), dir = Math.atan2(e.py || 0, e.px || 0)
-      if (a) { if (a.flash < 0.2) a.flash = 1; a.bar = 2.2; a.sv += 4; a.happy = 0; a.hurt = 0.3 }
+      if (a) { if (a.flash < 0.2) a.flash = calm ? 0.35 : 1; a.bar = 2.2; a.sv += 4; a.happy = 0; a.hurt = 0.3 }
       if (near(e.x, e.y)) {
         const k = tint[e.gun] || CREAM, n = clamp(e.n / 7, 2, 9)
         sparks(e.x, e.y, n, k, dir, 460, 0.9); const s = e.by === me || e.id === me ? 1 : 0.6; add('pow', e.x, e.y, { life: 0.07, s0: s * (0.16 + e.n / 130), s1: s * (0.32 + e.n / 100), turn: rnd(0, 6), light: 0.2 })
         for (let i = 0; i < n / 2.5; i++) add('chip', e.x, e.y, { vx: Math.cos(dir) * 130 + rnd(-140, 140), vy: rnd(-260, -40), fall: 1000, spin: rnd(-18, 18), life: rnd(0.4, 0.8), bounce: true, s0: rnd(0.6, 1), s1: 0.5, tint: f ? color[f.look] : CREAM })
       }
       if (e.by === me && e.id !== me) { const last = words.find((q) => q.id === e.id && q.age < 0.28); if (last) { last.n += e.n; last.age = 0; last.pop = 1 } else words.push({ id: e.id, n: e.n, x: e.x, y: e.y - 34, age: 0, pop: 1, side: rnd(-16, 16) }) }
-      if (e.id === me) shake(0.12 + e.n / 130)
     },
     beat(e, w) {
       const winner = w.fighters.find((p) => p.id === e.by)
@@ -81,12 +80,11 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
       for (let i = 0; i < 5; i++) fly('shard' + look, { s0: rnd(0.8, 1.3) }); fly('iris' + look, { s0: 1.3 }); fly('spring'); fly('spring'); fly('gear'); fly('bolt'); fly('bolt'); fly('foot'); fly('foot'); fly('pack')
       smoke(e.x, e.y, 8, 1.05, SMOKE); smoke(e.x, e.y, 3, 0.8, SOOT); sparks(e.x, e.y, 18, GOLD, null, 720)
       const by = w.fighters.find((p) => p.id === e.by); if (by) anim(by).happy = 1.5
-      shake(e.id === me || e.by === me ? 0.5 : 0.22, e.x, e.y); if (e.by === me) punch = Math.max(punch, 0.6)
     },
     burst(e) {
       const s = e.r / 105, k = tint[e.gun] || tint.bomb
       flashAt(e.x, e.y, s * 4.4, k, 0.24); add('pow', e.x, e.y, { life: 0.1, s0: s * 1.4, s1: s * 2.5, turn: rnd(0, 6), light: 0.2 }); add('ring', e.x, e.y, { life: 0.3, s0: 0.3 * s, s1: s * 1.75, tint: CREAM, light: 0.85 })
-      smoke(e.x, e.y, 9, 1.25 * s, SMOKE, 30); smoke(e.x, e.y, 5, 0.9 * s, k, 10); sparks(e.x, e.y, 16, GOLD, null, 850 * s); rustle(e.x, e.y, e.r * 1.6, 1); shake(0.55 * s, e.x, e.y)
+      smoke(e.x, e.y, 9, 1.25 * s, SMOKE, 30); smoke(e.x, e.y, 5, 0.9 * s, k, 10); sparks(e.x, e.y, 16, GOLD, null, 850 * s); rustle(e.x, e.y, e.r * 1.6, 1)
       for (let i = 0; i < 7; i++) add('leafbit', e.x + rnd(-50, 50), e.y + rnd(-50, 20), { vx: rnd(-260, 260), vy: rnd(-330, -60), fall: 240, drag: 1.6, spin: rnd(-8, 8), life: rnd(0.8, 1.6), tint: GREEN[i % 3], s0: rnd(0.8, 1.4) })
     },
     wall(e) { if (!near(e.x, e.y)) return; const t = Math.atan2(e.ny || 0, e.nx || 0); sparks(e.x, e.y, e.gun === 'longneck' ? 9 : 3, tint[e.gun] || CREAM, t, 330, 1); add('wisp', e.x, e.y, { life: 0.3, s0: 0.5, s1: 1.2, a: 0.5, vx: Math.cos(t) * 40, vy: Math.sin(t) * 40 - 20 }); if (Math.random() < 0.3) add('chip', e.x, e.y, { vx: Math.cos(t) * 120 + rnd(-80, 80), vy: Math.sin(t) * 120 - 120, fall: 900, life: 0.5, spin: 9, tint: GREEN[1] }) },
@@ -142,7 +140,7 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
     rustle(x, y + 20, 34, Math.min(1, Math.abs(f.vx) / 345) * dt * 14)
     const face = Math.cos(a.aim) < -0.02 ? -1 : Math.cos(a.aim) > 0.02 ? 1 : a.face; a.face = face
     const running = f.ground && Math.abs(f.vx) > 30, bob = running ? Math.abs(Math.sin(a.phase)) * 3 : Math.sin(time * 3 + a.phase) * 0.8
-    const sq = a.squash, bx = 1 + sq * 0.8, by = 1 - sq, hide = f.safe > 0 && world.phase === 'play' ? 0.55 + 0.35 * Math.sin(time * 22) : 1, fl = a.flash * 0.6
+    const sq = a.squash, bx = 1 + sq * 0.8, by = 1 - sq, hide = f.safe > 0 && world.phase === 'play' ? (calm ? 0.65 : 0.55 + 0.35 * Math.sin(time * 22)) : 1, fl = a.flash * 0.6
     const cy = y + BODY.h - (BODY.h + bob) * by, lean = a.lean, cos = Math.cos(lean), sin = Math.sin(lean)
     const at = (px, py) => [x + px * bx * cos - py * by * sin, cy + px * bx * sin + py * by * cos]
     if (a.ghost > 0 && Math.random() < 0.4) add('body' + L, x, cy - 8, { life: 0.12, s0: 0.95, s1: 0.7, a: 0.22, light: 0.6, flipX: face, turn: lean })
@@ -195,9 +193,8 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
   function draw(world, t = 1, dt = 1 / 60, opt = {}) {
     if (!gl.ok()) return
     dt = Math.min(dt, 0.05); time += dt; resize(); look(world, dt, t, opt.watch)
-    trauma = Math.max(0, trauma - dt * 1.9); punch *= Math.exp(-dt * 14)
-    const q = trauma * trauma * 15, ox = Math.sin(time * 71) * q, oy = Math.cos(time * 83) * q, z = 1 - punch * 0.02
-    const cx = cam.x + ox, cy = cam.y + oy, vw = cam.vw * z, vh = cam.vh * z
+    // Render through the exact same camera that maps a pointer to a world point.
+    const { x: cx, y: cy, vw, vh } = cam
     gl.begin(canvas.width, canvas.height, 0.1, 0.17, 0.23); gl.look(cx, cy, vw, vh)
     // backdrop in two depths
     for (const [v, slow, a] of [[0, 0.16, 1], [0.5, 0.42, 1]]) {
@@ -205,7 +202,7 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
       gl.quad(2, 0, v + 0.001, 1, v + 0.499, cx + (map.w / 2 - cx) * slow, cy + (map.h / 2 - cy) * slow, h * 2, h, 0, 1, 1, 1, a, 0, 0)
     }
     const overdrive = world.phase === 'play' && world.left < 30
-    if (overdrive) put('block', cx, cy, vw / 8, vh / 8, 0, 1, 0.25, 0.2, 0.09 + 0.04 * Math.sin(time * 6), 0.5)
+    if (overdrive) put('block', cx, cy, vw / 8, vh / 8, 0, 1, 0.25, 0.2, calm ? 0.09 : 0.09 + 0.04 * Math.sin(time * 6), 0.5)
     // floating dust in the light
     for (let i = 0; i < 26; i++) { const s = i * 97.13, x = ((s * 13 + time * (6 + (i % 5) * 3)) % (vw + 60)) - vw / 2 - 30, y = ((s * 7 + Math.sin(time * 0.4 + i) * 22 - time * (3 + (i % 3) * 2)) % (vh + 60) + vh + 60) % (vh + 60) - vh / 2 - 30; put('wisp', cx + x, cy + y, 0.18 + (i % 4) * 0.07, undefined, 0, 1, 0.92, 0.7, 0.3 + 0.2 * Math.sin(time + i), 0.8) }
     for (let i = 0; i < map.pads.length; i++) { // toadstools
@@ -273,7 +270,16 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
   }
   function aimLine(world, f, t, aiming) {
     if (f.dead > 0 || !aiming) return
-    const p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t) + 4, c = Math.cos(f.aim), s = Math.sin(f.aim), k = tint[f.gun || 'popper'], far = Math.min(GUNS[f.gun || 'popper'].reach, 520)
+    const p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t), c = Math.cos(f.aim), s = Math.sin(f.aim), k = tint[f.gun || 'popper'], far = Math.min(GUNS[f.gun || 'popper'].reach, 520)
+    if (GUNS[f.gun]?.bounces) {
+      traceBank(world.map, f.gun, x, y, f.aim, (px, py, leg) => {
+        const bank = leg === 'bank', scale = bank ? 1.42 : leg === 'exit' ? 0.59 : 0.7
+        put('dot', px, py, scale * 1.65, scale * 1.65, 0, 0.06, 0.08, 0.15, 0.8)
+        put('dot', px, py, scale, scale, 0, ...(leg === 'aim' ? CREAM : k), 0.95, 0.14)
+        if (bank) put('ring', px, py, 0.18, 0.18, 0, ...CREAM, 0.96)
+      })
+      return
+    }
     let end = far; for (let d = 40; d < far; d += 12) if (inside(x + c * d, y + s * d)) { end = d; break }
     if (f.gun === 'longneck') put('beam', x + c * (end / 2 + 20), y + s * (end / 2 + 20), (end - 40) / 64, 0.3, f.aim, ...k, 0.7, 1)
     else for (let d = 62; d < end; d += 26) put('dot', x + c * d, y + s * d, 0.42, 0.42, 0, 1, 1, 1, 0.55 * (1 - d / far) + 0.08, 0.3)
@@ -298,5 +304,5 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
   // Which way a point on the screen lies from a robot, for the mouse.
   const toWorld = (px, py) => [cam.x + (px / canvas.clientWidth - 0.5) * cam.vw, cam.y + (py / canvas.clientHeight - 0.5) * cam.vh]
   const toScreen = (x, y) => [((x - cam.x) / cam.vw + 0.5) * canvas.clientWidth, ((y - cam.y) / cam.vh + 0.5) * canvas.clientHeight]
-  return { reset, before, after, draw, resize, toWorld, toScreen, shake, cam, atlas, get stats() { return gl.stats }, soften: (n) => { sharp = n }, calmer: (v) => { calm = v }, get sharp() { return sharp }, count: () => bits.length }
+  return { reset, before, after, draw, resize, toWorld, toScreen, cam, atlas, get stats() { return gl.stats }, soften: (n) => { sharp = n }, calmer: (v) => { calm = v }, get sharp() { return sharp }, count: () => bits.length }
 }

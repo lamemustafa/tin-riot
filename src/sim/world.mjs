@@ -8,7 +8,7 @@ import { fire, hold, worth, shot, moveShots } from './guns.mjs'
 import { damage } from './hurt.mjs'
 import { moveScraps, stock, pick, placeGun } from './loot.mjs'
 export { fighter, foes, power, standings } from './rules.mjs'
-export { hold } from './guns.mjs'
+export { hold, traceBank } from './guns.mjs'
 export { wants, nearGun } from './loot.mjs'
 
 // `players` = [{ id, name, team, bot, look }]. Everyone on the same team is safe from each other.
