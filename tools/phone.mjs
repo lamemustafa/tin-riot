@@ -64,6 +64,27 @@ try {
       return r.width >= 42 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
     })), true, 'controls reachable at ' + width)
   }
+  if (new URL(at).hostname === '127.0.0.1') {
+    const cancelled = await p.evaluate(() => {
+      const pad = document.getElementById('pad')
+      const touch = (type, id, x) => pad.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, pointerType: 'touch', pointerId: id, clientX: x, clientY: 180,
+      }))
+      touch('pointerdown', 21, 170)
+      touch('pointerdown', 22, 600)
+      touch('pointermove', 22, 668)
+      touch('pointercancel', 21, 170)
+      const live = window.riot.input.aiming
+      touch('pointercancel', 22, 668)
+      touch('pointerdown', 23, 170)
+      touch('pointermove', 23, 225)
+      const next = window.riot.input.read(1/60, [400, 200])
+      touch('pointercancel', 23, 225)
+      return [live, window.riot.input.aiming, next.dash, next.fire]
+    })
+    assert.deepEqual(cancelled, [true, false, false, false])
+    console.log('cancel preserves the other thumb and queues no dash or shot')
+  }
   await p.tap('#stop')
   await p.tap(b('resume'))
   await p.context().close()

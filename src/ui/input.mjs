@@ -57,11 +57,20 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
   const up = (e) => {
     if (drag?.id === e.pointerId) { drag.b.classList.remove('pressed'); drag = null; keep(); return }
     if (e.pointerType === 'mouse') { if (e.button === 0) mouse.fire = false; if (e.button === 2) held.bomb = 0; return }
-    if (aim.id === e.pointerId) { if (e.type === 'pointerup' && aim.far < 12 && e.timeStamp - aim.t < 230) tap = .2; drop(aim) }
-    if (move.id === e.pointerId) { const now = e.timeStamp; left = e.type === 'pointerup' && move.far < 14 && now - move.t < 200 ? now : 0; drop(move) }
+    if (aim.id === e.pointerId) { if (aim.far < 12 && e.timeStamp - aim.t < 230) tap = .2; drop(aim) }
+    if (move.id === e.pointerId) { const now = e.timeStamp; left = move.far < 14 && now - move.t < 200 ? now : 0; drop(move) }
     for (const [n, b] of [['dash', dash], ['bomb', bomb], ['take', swap]]) if (held[n] === e.pointerId) { held[n] = 0; b.classList.remove('pressed') }
   }
-  addEventListener('pointerup', up); addEventListener('pointercancel', up)
+  addEventListener('pointerup', up)
+  // The browser can take a pointer back while rotating or hiding its bars.
+  // Drop just that thumb before cleanup so a cancelled press is never a tap.
+  addEventListener('pointercancel', (e) => {
+    if (aim.id === e.pointerId) drop(aim)
+    if (move.id === e.pointerId) { left = wish = 0; drop(move) }
+    for (const key of Object.keys(held)) if (held[key] === e.pointerId) pressed[key] = false
+    if (e.pointerType === 'mouse') mouse.fire = false
+    up(e)
+  })
   const codes = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyW: 'u', ArrowUp: 'u', Space: 'u', KeyS: 'd', ArrowDown: 'd', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'bomb', KeyF: 'take' }
   addEventListener('keydown', (e) => { if (e.target.closest?.('input')) return; onKey(e); const c = codes[e.code]; if (!on || !c) return; e.preventDefault(); use('keys'); if (!e.repeat && pressed[c] !== undefined) pressed[c] = true; keys.add(c) })
   addEventListener('keyup', (e) => keys.delete(codes[e.code]))
