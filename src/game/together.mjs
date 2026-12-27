@@ -50,7 +50,7 @@ export function createTogether(ui, me, { make = createRoom, store = shelf() } = 
   function open(next, asHost) {
     close(); code = next; host = asHost; born = Date.now(); if (host) remember('riot-host', code)
     history.replaceState(null, '', `#${code}`)
-    room = make(code, { join: hello, leave: gone, talk: heard, fast: (b, from) => { if (from === peer) session?.receive(b) }, trouble })
+    try { room = make(code, { join: hello, leave: gone, talk: heard, fast: (b, from) => { if (from === peer) session?.receive(b) }, trouble }) } catch { room = null; stuck = true; say = 'This browser cannot connect two phones. A newer one can.'; return ui.room(view()) }
     wait(); if (globalThis.navigator?.onLine === false) say = 'This phone has no connection. A friend needs one; the bots do not.'; ui.room(view())
   }
   function trouble(kind) {
@@ -96,7 +96,7 @@ export function createTogether(ui, me, { make = createRoom, store = shelf() } = 
     if (!host || !friend || !room) return
     session?.stop(); asked = wanted = false; const seed = (Math.random() * 1e9) | 0, crews = sides === 'crews', players = lineup(pair(), { crews })
     live = { seed, crews, players, twist: Math.random() < 0.34 ? TWIST_IDS[Math.floor(Math.random() * TWIST_IDS.length)] : null, n: ((live?.n ?? 0) + 1) & 255 }; room.tell({ t: 'start', ...live }, peer)
-    session = createHost({ ...live, heat: me().heat }, { send }); ui.begin(shape(session))
+    session = createHost({ ...live, heat: crews ? me().heatCrews : me().heat }, { send }); ui.begin(shape(session))
   }
   function again() {
     if (!friend) { drop(); wait(); return ui.room(view()) }

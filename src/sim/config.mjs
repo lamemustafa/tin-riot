@@ -22,7 +22,7 @@ export const RULES = {
   siren: 3.5, rise: 5, surges: 8,
   rebuilt: 4, // a beaten robot is rebuilt until this siren sounds. After that everybody is on their last body
   spare: 4, // beat this many and you carry one spare body into the end
-  last: 120, creep: 16, // then the melt climbs over the summit, slowly, without stopping
+  last: 11, creep: 16, // then the melt climbs over the summit, slowly, without stopping
   chute: 1.5, // supplies fall this long after a surge has settled
 }
 // When the sirens sound, in seconds. Each tower has one of these, so nobody can play by the clock.
@@ -85,10 +85,10 @@ export const PARTS = {
 export const PART_IDS = Object.keys(PARTS)
 // As many copies as a part allows, and it turns into something with a name of its own.
 export const FORMS = {
-  twin: ['Pipe organ', 'One more barrel still'], bore: ['Cannon', 'Shots go through robots'], crank: ['Overclocked', 'Faster than it should be'], rubber: ['Pinball', 'Every bounce hits harder'],
+  twin: ['Pipe organ', 'One more barrel still'], bore: ['Cannon', 'Bullets go through robots'], crank: ['Overclocked', 'Faster than it should be'], rubber: ['Pinball', 'Every bounce hits harder'],
   popcorn: ['Fireworks', 'Much bigger bursts'], wire: ['Thunderhead', 'Hits jump to two robots'], kicker: ['Catapult', 'Hits send them flying'], siphon: ['Leech', 'Your hits mend you well'],
-  springs: ['Grasshopper', 'Stamps hit twice as hard'], tank: ['Rocket', 'The tank fills in the air'], ram: ['Freight train', 'A hit gives the dash back'], coil: ['Blur', 'Dashes come back fast'],
-  boiler: ['Vault', 'You mend twice as fast'], saws: ['Buzzsaw', 'The blades reach further'], bird: ['Flock', 'The birds hit harder'], mason: ['Fortress', 'Plates come back fast'],
+  springs: ['Grasshopper', 'Stamps hit twice as hard'], tank: ['Rocket', 'The tank fills in the air'], ram: ['Freight train', 'A hit gives the dash back'], coil: ['Blur', 'Faster feet, faster dashes'],
+  boiler: ['Vault', 'You mend twice as fast'], saws: ['Buzzsaw', 'The blades reach further'], bird: ['Flock', 'The birds hit harder'], mason: ['Fortress', 'More health, plates come fast'],
   vent: ['Volcano', 'The jet burns further'], fuse: ['Big bang', 'A blast you can use twice'],
 }
 
@@ -117,7 +117,7 @@ export function kit(f) {
     burst: n.popcorn && !base.burst ? { radius: 46 + 14 * n.popcorn + (full('popcorn') ? 22 : 0), damage: base.damage * (0.22 + 0.11 * n.popcorn), push: 110 } : base.burst && n.popcorn ? { ...base.burst, radius: base.burst.radius * (1 + 0.22 * n.popcorn) } : base.burst,
     wire: n.wire ? 0.35 + 0.2 * n.wire : 0, siphon: 0.17 * (n.siphon || 0) + (full('siphon') ? 0.12 : 0), tail: !!n.tail,
     form: Object.fromEntries(Object.keys(n).filter(full).map((p) => [p, true])), airfuel: full('tank') ? 0.3 : 0, dashRest: full('coil') ? 0.5 : 1, heal: full('boiler') ? 2.2 : 1, plateRest: full('mason') ? 0.55 : 1,
-    hp: BODY.hp + 30 * (n.boiler || 0), tank: BODY.tank * (1 + 0.75 * (n.tank || 0)), jump: BODY.jump * (1 + 0.17 * (n.springs || 0)),
+    run: BODY.run * (full('coil') ? 1.14 : 1), hp: BODY.hp + 30 * (n.boiler || 0) + (full('mason') ? 25 : 0), tank: BODY.tank * (1 + 0.75 * (n.tank || 0)), jump: BODY.jump * (1 + 0.17 * (n.springs || 0)),
     dashes: 1 + (n.coil || 0), plates: PLATE.max + (n.mason || 0), plateHp: PLATE.hp * (1 + 0.7 * (n.mason || 0)),
   }
   g.reach = Math.min(g.gravity ? 620 : 1150, base.speed * base.life + 20)

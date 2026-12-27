@@ -9,7 +9,7 @@ export function createWorld({ seed = 1, map = seed, players, count = RULES.count
   const m = heap(map), odd = TWISTS[twist] || {}
   const world = {
     map, seed: seed | 0, tick: 0, phase: 'count', clock: count, time: 0, nextId: 1, crews,
-    melt: meltAfter(0), surge: 0, rising: 0, chuteAt: 0, beaten: false, crown: null, twist: TWISTS[twist] ? twist : null, surges: m.surges.map((s) => s * (odd.fast || 1)),
+    melt: meltAfter(0), surge: 0, rising: 0, chuteAt: 0, beaten: false, crown: null, twist: TWISTS[twist] ? twist : null, surges: m.surges.map((s) => s * (odd.fast || 1)), last: Math.max(...m.surges) * (odd.fast || 1) + RULES.last,
     fighters: [], shots: [], plates: [], items: [], crates: [], offers: [], events: [],
   }
   const order = m.starts.map((p) => [random(world), p]).sort((a, b) => a[0] - b[0]).map((p) => p[1])
@@ -21,11 +21,11 @@ export function createWorld({ seed = 1, map = seed, players, count = RULES.count
     })
   })
   if (odd.part) for (const f of world.fighters) { f.parts.push(odd.part); wear(f); const k = kit(f); f.dashes = k.dashes; f.plates = k.plates; f.hp = k.hp }
-  for (let i = 1; i < (odd.crates || 1); i++) for (const [x, y] of m.crates) world.crates.push({ id: world.nextId++, x: x + 50, y: y + BODY.h - 21, vy: 0, hp: CAN.crateHp, chute: false })
-  for (const [x, y] of m.crates) world.crates.push({ id: world.nextId++, x, y: y + BODY.h - 21, vy: 0, hp: CAN.crateHp, chute: false })
+  for (let i = 1; i < (odd.crates || 1); i++) for (const [x, y] of m.crates) world.crates.push({ id: world.nextId++, x, y: y + BODY.h - 21.5 - 43 * i, vy: 0, hp: CAN.crateHp, chute: false })
+  for (const [x, y] of m.crates) world.crates.push({ id: world.nextId++, x, y: y + BODY.h - 21.5, vy: 0, hp: CAN.crateHp, chute: false })
   m.guns.forEach(([x, y], i) => world.items.push({ id: world.nextId++, kind: 'gun', type: odd.gun || FOUND_GUNS[(i + Math.floor(random(world) * 2)) % FOUND_GUNS.length], x, y, vx: 0, vy: 0, life: 999 }))
   for (const i of world.items) i.ammo = GUNS[i.type].ammo
-  for (const [x, y] of m.oils) world.items.push({ id: world.nextId++, kind: 'oil', type: 'oil', ammo: 0, x, y: y + 8, vx: 0, vy: 0, life: 999 })
+  for (const [x, y] of m.oils) world.items.push({ id: world.nextId++, kind: 'oil', type: 'oil', ammo: 0, x, y: y + 7.5, vx: 0, vy: 0, life: 999 })
   return world
 }
 const foundGun = (world) => TWISTS[world.twist]?.gun || FOUND_GUNS[Math.floor(random(world) * FOUND_GUNS.length)]
@@ -98,8 +98,8 @@ function flood(world, map, dt) {
     world.surge++; world.rising = RULES.rise + RULES.siren
     say(world, 'siren', { n: world.surge, last: world.surge === world.surges.length })
     if (world.surge === RULES.rebuilt) { say(world, 'last'); for (const f of world.fighters) f.hp = f.dead > 0 ? f.hp : kit(f).hp; const king = fighter(world, world.crown); if (king && !king.out) { king.spare = Math.min(2, king.spare + 1); say(world, 'crowned', { id: king.id }) } } // the last body starts whole, and the crown buys one more
-  } else if (world.time > RULES.last && n >= world.surges.length) {
-    if (world.time - dt <= RULES.last) say(world, 'creep')
+  } else if (world.time > world.last && n >= world.surges.length) {
+    if (world.time - dt <= world.last) say(world, 'creep')
     world.melt -= RULES.creep * dt
   }
   if (world.chuteAt && world.time >= world.chuteAt) { world.chuteAt = 0; if (n < RULES.tiers - 1) supply(world, map, n) }
@@ -145,10 +145,10 @@ export function act(world, f, input, map, dt) {
     if (!up(f)) return
   }
   // Parts that work by touch
-  if (k.n.ram && f.dash > 0) touch(world, f, BODY.w + 26, BODY.h + 16, (e) => { if (f.rammed & (1 << world.fighters.indexOf(e))) return; f.rammed |= 1 << world.fighters.indexOf(e); damage(world, e, f, RAM.damage * k.n.ram, f.dx * RAM.push, -260, 'ram'); if (k.form.ram) f.dashes = Math.min(k.dashes, f.dashes + 1) })
+  if (k.n.ram && f.dash > 0) touch(world, f, BODY.w + 26, BODY.h + 16, (e) => { if (f.rammed & (1 << world.fighters.indexOf(e))) return; f.rammed |= 1 << world.fighters.indexOf(e); const had = e.hp; damage(world, e, f, RAM.damage * k.n.ram, f.dx * RAM.push, -260, 'ram'); if (k.form.ram && e.hp < had) f.dashes = Math.min(k.dashes, f.dashes + 1) })
   if (k.n.springs && vy > 220 && !f.ground) touch(world, f, 34, 60, (e) => { if (f.y > e.y - STAMP.above || f.vy < 200) return; f.vy = -620; f.fuel = 1; damage(world, e, f, STAMP.damage * k.n.springs * (k.form.springs ? 1.6 : 1), 0, 260, 'stamp'); say(world, 'stamp', { id: f.id, x: e.x, y: e.y }) })
   if (k.n.saws && (f.saw -= dt) <= 0) { let cut = false; touch(world, f, SAW.reach * (k.form.saws ? SAW.wide : 1) + BODY.w, SAW.reach * (k.form.saws ? SAW.wide : 1) + BODY.h * 0.6, (e) => { cut = true; damage(world, e, f, SAW.damage, (e.x - f.x) * 3, -60, 'saws') }); if (cut) f.saw = SAW.every / k.n.saws }
-  if (k.n.vent && f.jet && (f.ventWait -= dt) <= 0) { f.ventWait = 0.12; for (const e of world.fighters) if (up(e) && foes(e, f) && Math.abs(e.x - f.x) < 58 && e.y > f.y + 20 && e.y < f.y + (k.form.vent ? 300 : 210) && clear(map, f.x, f.y, e.x, e.y)) damage(world, e, f, 5 * k.n.vent, 0, 90, 'vent') }
+  if (k.n.vent && f.jet && (f.ventWait -= dt) <= 0) { f.ventWait = 0.12; for (const e of world.fighters) if (up(e) && foes(e, f) && Math.abs(e.x - f.x) < 58 && e.y > f.y + 20 && e.y < f.y + (k.form.vent ? 300 : 210) && clear(map, f.x, f.y, e.x, e.y)) damage(world, e, f, (k.form.vent ? 9 : 5) * k.n.vent, 0, 90, 'vent') }
 
   shoot(world, f, input, map, k, dt)
   if (input.plate && !f.plateHeld && f.plates > 0) plate(world, f, map, k)
@@ -262,7 +262,7 @@ function fly(world, s, map, dt) {
       return false
     }
     if (s.bounces > 0 && !wall.inside) {
-      s.bounces--; if (s.ripen > 1) s.damage *= s.ripen
+      s.bounces--; if (s.ripen > 1) s.damage = Math.max(s.damage, Math.min(95, s.damage * s.ripen))
       if (wall.nx) s.vx = Math.abs(s.vx) * wall.nx * s.bounce; else { s.vy = Math.abs(s.vy) * wall.ny * s.bounce; if (s.gravity) s.vx *= 0.85 }
       s.x += wall.nx * 0.5; s.y += wall.ny * 0.5; s.struck = []
       say(world, 'bounce', { x: s.x, y: s.y, gun: s.kind, nx: wall.nx, ny: wall.ny }); rest *= 1 - t

@@ -58,7 +58,7 @@ function solo() {
   const s = day ? daySeed(day) : seed(), crews = kind === 'crews'
   // An odd rule: always in Today, and now and then once somebody knows the usual ones
   const twist = day ? twistOf(day) : saved.matches >= 4 && Math.random() < 0.34 ? TWIST_IDS[Math.floor(Math.random() * TWIST_IDS.length)] : null
-  begin(createLocal({ players: lineup(people(), { crews }), seed: s, heat: day ? 5 : saved.taught ? saved.heat : 0, crews, twist }))
+  begin(createLocal({ players: lineup(people(), { crews }), seed: s, heat: day ? 3 : !saved.taught ? 0 : crews ? saved.heatCrews : saved.heat, crews, twist }))
 }
 function pause() { if (mode !== 'match' || ending) return; paused = match.solo; stage.light(false); input.active(false); menu.pause(!match.solo); if (paused) { sound.thrust(0); sound.heat(0); sound.mood('menu') } }
 function resume() { paused = false; stage.light(true); menu.hide(); input.active(!match.mine?.out); last = performance.now() }
@@ -77,7 +77,7 @@ const crewOf = () => { const f = match.mine, w = match.world; return f && w.crew
 const together = createTogether({
   room: (v) => { if (mode !== 'home') home(true); menu.room(v) }, begin, screen: () => menu.screen, playing: () => mode === 'match', end: () => home(true),
   note: (big, small) => { if (mode === 'match') hud.announce(big, small, '', 2, 4) }, refresh: () => { if (mode === 'over' && !match.solo) ended() },
-}, () => ({ name: saved.name, look: saved.look, color: coat(), heat: saved.heat }))
+}, () => ({ name: saved.name, look: saved.look, color: coat(), heat: saved.heat, heatCrews: saved.heatCrews }))
 const leave = () => { together.close(); home() }
 function set(k) {
   if (k === 'calm') scene.calmer(saved.calm || still); else if (k === 'upright') { stage.fit(); if (document.fullscreenElement) stage.fill() } else if (k === 'buzz') { if (saved.buzz) navigator.vibrate?.(20) } else input.layout()
@@ -148,7 +148,7 @@ function advance(real, unseen = false) {
   const w = match.world, sizing = fit; fit = false
   if (paused) { scene.draw(w, spare / STEP, 0, { watch: match.me, fit: sizing }); return }
   let rate = 1
-  if (match.solo && freeze > 0) { freeze -= real; rate = 0 } else if (match.solo && slow > 0) { slow -= real; rate = slowTo }
+  if (match.solo && freeze > 0) { freeze -= real; rate = 0 } else if (match.solo && mate && !ending) rate = 2; else if (match.solo && slow > 0) { slow -= real; rate = slowTo }
   spare += real * rate
   let turns = 0, o = null
   while (spare >= STEP && turns++ < 7) {

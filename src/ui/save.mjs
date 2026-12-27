@@ -1,10 +1,10 @@
 import { FORMS, PARTS, TWIST_IDS } from '../sim/config.mjs'
 // What this phone remembers. If storage is blocked the game still plays; it just forgets.
 const KEY = 'tin-riot-2'
-const fresh = () => ({ name: '', look: 0, paint: 0, mode: 'riot', sound: true, music: true, calm: false, upright: false, buzz: true, reach: 1, size: 1, lefty: false, dash: null, plate: null, heat: 1, bestHeat: 1, matches: 0, wins: 0, streak: 0, bestStreak: 0, kos: 0, found: [], dares: [], done: 0, daily: null, taught: 0, forms: [], badges: Array(10).fill(0), days: 0 })
+const fresh = () => ({ name: '', look: 0, paint: 0, mode: 'riot', sound: true, music: true, calm: false, upright: false, buzz: true, reach: 1, size: 1, lefty: false, dash: null, plate: null, heat: 1, bestHeat: 1, matches: 0, wins: 0, streak: 0, bestStreak: 0, kos: 0, found: [], dares: [], done: 0, daily: null, taught: 0, dry: 0, heatCrews: 1, forms: [], badges: Array(10).fill(0), days: 0 })
 let data = fresh()
 // A save can be damaged or come from another version. Each field is kept only if it makes sense.
-const LIMIT = { look: [0, 9], paint: [0, 7], reach: [0, 2], size: [0, 2], heat: [1, 10], bestHeat: [1, 10] }
+const LIMIT = { look: [0, 9], paint: [0, 7], reach: [0, 2], size: [0, 2], heat: [1, 10], bestHeat: [1, 10], heatCrews: [1, 10] }
 export function mend(raw) {
   const d = fresh(); if (!raw || typeof raw !== 'object') return d
   for (const k of Object.keys(d)) {
@@ -66,18 +66,22 @@ export function deal(d, dice = Math.random) {
 // Three badges for every robot: win with it, win with 6 beaten, win at level 8 or higher.
 export const BADGES = ['Win a match', 'Win with 6 beaten', 'Win at level 8 or higher']
 export const twistOf = (day) => TWIST_IDS[daySeed(day + 'twist') % TWIST_IDS.length]
-const before = (day) => { const [y, m, d] = day.split('-').map(Number); return today(new Date(y, m - 1, d - 1)) }
+export const before = (day) => { const [y, m, d] = day.split('-').map(Number); return today(new Date(y, m - 1, d - 1)) }
 // Writes down a finished match and says what changed.
 export function record(d, m, { daily = null } = {}) {
-  const was = d.heat, done = d.done, forms = m.forms.filter((p) => !d.forms.includes(p)), earned = (m.won ? 1 : 0) | (m.won && m.kos >= 6 ? 2 : 0) | (m.won && was >= 8 && !daily ? 4 : 0), badges = BADGES.filter((_, i) => earned & ~(d.badges[m.look] || 0) & 1 << i), news = m.found.filter((p) => !d.found.includes(p))
+  const level = m.of < 4 ? 'heatCrews' : 'heat', was = d[level], done = d.done, forms = m.forms.filter((p) => !d.forms.includes(p)), earned = (m.won ? 1 : 0) | (m.won && m.kos >= 6 ? 2 : 0) | (m.won && was >= 8 && !daily ? 4 : 0), badges = BADGES.filter((_, i) => earned & ~(d.badges[m.look] || 0) & 1 << i), news = m.found.filter((p) => !d.found.includes(p))
   d.matches++; d.kos += m.kos; d.found.push(...news); d.forms.push(...forms); d.badges[m.look] = (d.badges[m.look] || 0) | earned
   if (m.won) { d.wins++; d.streak++; d.bestStreak = Math.max(d.bestStreak, d.streak) } else d.streak = 0
-  if (!daily) { d.heat = m.won ? Math.min(HEAT, d.heat + 1) : (m.of < 4 ? m.place === m.of && m.kos < 2 : m.place > Math.ceil(m.of * 0.7)) ? Math.max(1, d.heat - 1) : d.heat; d.bestHeat = Math.max(d.bestHeat, d.heat) }
+  if (!daily) { // up after a win, down after a bad end or four matches without a win
+    d.dry = m.won ? 0 : d.dry + 1; const ease = m.of < 4 ? m.place === m.of && m.kos < 2 : m.place > Math.ceil(m.of * 0.7)
+    if (m.won) d[level] = Math.min(HEAT, was + 1); else if (ease || d.dry >= 4) { d[level] = Math.max(1, was - 1); d.dry = 0 }
+    d.bestHeat = Math.max(d.bestHeat, d[level])
+  }
   else if (d.daily?.day !== daily) { d.days = d.daily?.day === before(daily) ? d.days + 1 : 1; d.daily = { day: daily, place: m.place, kos: m.kos, tries: 1 } } // the first try counts, the rest are practice
   else d.daily.tries++
   const dares = deal(d).map((k) => { const n = Math.min(DARES[k].goal, DARES[k].count(m)); return { id: k, text: DARES[k].text, n, goal: DARES[k].goal, ok: n >= DARES[k].goal } })
   d.done += dares.filter((x) => x.ok).length; d.dares = d.dares.filter((k) => !dares.find((x) => x.id === k)?.ok); deal(d)
-  return { change: d.heat - was, news, forms, badges, dares, paint: PAINTS.find((p) => p.at > done && p.at <= d.done) || null }
+  return { change: d[level] - was, level: d[level], news, forms, badges, dares, paint: PAINTS.find((p) => p.at > done && p.at <= d.done) || null }
 }
 export const today = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 export const daySeed = (day) => [...day].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 1

@@ -2,7 +2,7 @@
 import { up } from '../sim/world.mjs'
 export function createCoach(level, touch) {
   const did = { run: 0, jump: 0, fire: 0, dash: 0, plate: 0, drop: 0 }
-  const T = touch ? { run: '<b>Left thumb</b> runs. Push it <b>up</b> to jump, hold to fly', fire: '<b>Right thumb</b> aims. Push further to fire', dash: 'The <b>round button</b> dashes. Shots pass right through you', plate: 'The <b>square button</b> sets a plate: a wall, or a floor in the air', drop: 'Yellow bars are open. Pull <b>down</b> to drop through' }
+  const T = touch ? { run: '<b>Left thumb</b> runs. Push it <b>up</b> to jump, hold to fly', fire: '<b>Right thumb</b>: tap to shoot the nearest, push and hold to aim', dash: '<b>Round button</b>, or two quick taps on the left: dash right through shots', plate: 'The <b>square button</b> sets a plate: a wall, or a floor in the air', drop: 'Yellow bars are open. Pull <b>down</b> to drop through' }
     : { run: '<b>A D</b> run. <b>W</b> jumps, hold it to fly', fire: '<b>Mouse</b> aims and fires', dash: '<b>Shift</b> dashes. Shots pass right through you', plate: '<b>E</b> sets a plate: a wall, or a floor in the air', drop: 'Yellow bars are open. <b>S</b> drops through them' }
   let last = '', since = 0, wait = 0, offers = 0, taps = 0, was = false
   return {

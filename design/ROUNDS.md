@@ -55,3 +55,30 @@ Rejected:
 - Choosing where to start: three seconds of countdown on a phone are for finding your thumbs. The rebuilds make a bad start cheap.
 - Removing robots before the 4th siren: being out after 20 seconds is what people disliked most in the older games. The crown gives those seconds a stake instead.
 - Flooding only half a storey: harder to read than a line on the wall, for little gain.
+
+## Round 3
+
+Red team: rules and balance again, a fresh pair of eyes with 38 pictures, and a line-by-line review of round 2.
+
+| Found | What we did |
+| --- | --- |
+| 1,330 of 1,800 crates and two thirds of the oil fell through the floor when a match began | They started exactly touching the floor. Half a unit higher, and a check that they stay |
+| Nobody could tell which death was final: four pips looked like four lives | The top now counts "free bodies 41 s" down, and afterwards a badge stays up: "1 spare body" or, in red, "Last body" |
+| You lost yourself in a close fight | A cream line round your own body, your bar on top, floor arrows no longer in your colour |
+| In Crews you were red, so red bars were friends | Your crew is always blue; crew marks are twice as large |
+| Crews and Riot shared one level, so winning in Crews spoiled Riot | A level each, and four matches without a win ease it by one |
+| Today ran at level 5 even for a first match (10% wins for the casual stand-in) | Level 3 for everybody |
+| The crown was off the screen and unmarked 65% of the time | Its owner always has a gold mark at the edge |
+| Boiling over stood still for 26 s before the last flood | The last flood follows the last siren by 11 s in every rhythm |
+| Pinball could beat a fresh robot in one shot (up to 326 damage) | A ripened bounce stops at 95 |
+| An aiming thumb that landed on a button went dead | Push on and it becomes the aim stick |
+| A jump during a full sideways run needed a large push | A quick flick up is a jump from anywhere |
+| Friend play needed a 2024 browser | A small patch brings it back to iOS 16 or Chrome 105 by our reading; not tried on such a phone |
+| Most of the drawing cost was sky behind walls | Skipped when the walls cover it |
+| Five stacks were weaker than random parts | Volcano, Fortress and Blur got more |
+
+Also: names of prizes hang under them and damage numbers higher up, the camera looks inwards at the tower's edge, watching your crew runs at double speed, rivals' saws are pink, a quick tap to shoot the nearest and the double tap to dash are taught, a broken streak is no longer shown.
+
+Rejected:
+- Paying the crown only to those who keep fighting: in scripts, taking it and then hiding won 64% against 49%, but the script always knew where the crown was. Now everybody sees who has it, which is a better answer than another rule.
+- Setting plates when the thumb lifts, to avoid mistakes: a wall that comes late is no wall.

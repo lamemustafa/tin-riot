@@ -80,7 +80,7 @@ export function createSound({ on = true, music = true } = {}) {
         case 'count': play('count', { rate: e.n === 1 ? 1.12 : 1 }); break
         case 'siren': case 'creep': play('siren', { gain: .8, rate: 1 + (e.n || 8) * .02 }); break
         case 'last': play('last', { after: 1.7 }); break
-        case 'over': { const m = of(me); if (m) play((world.crews ? e.team === m.team : e.id === me) ? 'won' : 'lost', { gain: .8 }); break }
+        case 'over': { const m = of(me); if (m && (!m.out || world.crews)) play((world.crews ? e.team === m.team : e.id === me) ? 'won' : 'lost', { gain: .8 }); break }
         case 'crown': if (mine) play('crown', { after: .2 }); else if (e.from === me) play('empty', { gain: .8, rate: .7, after: .2 }); break
         case 'supply': there('spawn', x, y, .7, .7); break
         case 'shed': if (mine) play('crack', { gain: .5, rate: 1.4 }); break

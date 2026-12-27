@@ -78,7 +78,7 @@ export function solid(b) {
 export const ledge = (l) => paint(l.w + 8, 40, (g) => {
   if (l.look === 'grate') { // open bars you can see through, with a small arrow: up and down are both free here
     g.fillStyle = 'rgba(28,20,48,.35)'; g.fillRect(2, 3, l.w - 4, 9); g.fillStyle = INK; for (let x = 6; x < l.w - 4; x += 12) g.fillRect(x, 4, 4.4, 9); box(g, 0, 0, l.w, 5, 2, '#ffd86a', 2.4); g.fillStyle = '#ffc93c'; for (let x = 7; x < l.w - 4; x += 12) g.fillRect(x, 6, 2.2, 6)
-    for (let x = l.w / 2 % 130 < 14 ? 130 : l.w / 2 % 130; x < l.w - 12; x += 130) poly(g, [[x - 8, 17], [x + 8, 17], [x, 25]], '#ffd86a', 2.2)
+    for (let x = l.w / 2 % 130 < 14 ? 130 : l.w / 2 % 130; x < l.w - 12; x += 130) poly(g, [[x - 8, 17], [x + 8, 17], [x, 25]], '#c3cbf0', 2.2)
   }
   else { for (const x of [10, l.w - 10]) { line(g, x, 8, x + (x < 20 ? 14 : -14), 26, INK, 7); line(g, x, 8, x + (x < 20 ? 14 : -14), 26, '#6d74a4', 3) } box(g, 0, 0, l.w, 11, 3, '#b87a4a', 2.8); g.fillStyle = '#ffd9a8'; g.fillRect(3, 1.4, l.w - 6, 2.4); g.fillStyle = 'rgba(28,20,48,.35)'; for (let x = 34; x < l.w - 10; x += 38) g.fillRect(x, 3, 2, 7) }
 }, 4, 4)

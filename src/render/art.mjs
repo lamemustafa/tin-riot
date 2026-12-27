@@ -137,7 +137,8 @@ export const PART_ART = {
   vent: (g) => { box(g, -8, -13, 16, 11, 2, DARK, 2.4); poly(g, [[-8, -1], [8, -1], [3, 13], [0, 6], [-3, 13]], '#ff7a1f', 2.4); poly(g, [[-4, 0], [4, 0], [0, 6]], '#ffe95c', 0) },
   fuse: (g) => { disc(g, -2, 4, 9, '#3a3560', 2.8); disc(g, -5, 1, 2.4, '#9a94c8', 0); pipe(g, (p) => { p.moveTo(3, -4); p.quadraticCurveTo(6, -11, 10, -9) }, '#e8a552', 2); poly(g, [[10, -15], [12, -10], [16, -9], [12, -7], [10, -3], [8, -7], [5, -9], [9, -10]], '#ffe95c', 1.6) },
 }
-export const CREWS = [{ name: 'Red', color: '#ff5a4d', mark: 'square' }, { name: 'Blue', color: '#4aa3ff', mark: 'disc' }, { name: 'Green', color: '#3ddc84', mark: 'peak' }]
+// Yours is always the first, and blue: red bars mean danger in every mode.
+export const CREWS = [{ name: 'Blue', color: '#4aa3ff', mark: 'disc' }, { name: 'Red', color: '#ff5a4d', mark: 'square' }, { name: 'Green', color: '#3ddc84', mark: 'peak' }]
 export const PART_TONE = { gun: '#ff8a3c', body: '#48c9ff' }
 
 // ---- things lying about ----

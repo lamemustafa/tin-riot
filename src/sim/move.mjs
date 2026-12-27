@@ -31,7 +31,7 @@ export function move(f, input, map, near, dt) {
     // A hard knock keeps its speed. Control comes back as the stun runs out.
     const grip = f.stun > 0 ? 0.22 : 1
     if (Math.abs(mx) > 0.1) {
-      const goal = mx * BODY.run, fast = Math.abs(f.vx) > BODY.run && Math.sign(f.vx) === Math.sign(goal)
+      const goal = mx * k.run, fast = Math.abs(f.vx) > k.run && Math.sign(f.vx) === Math.sign(goal)
       f.vx = approach(f.vx, goal, (fast ? BODY.airBrake : f.ground ? BODY.groundAccel : BODY.airAccel) * grip * dt)
     } else f.vx = approach(f.vx, 0, (f.ground ? BODY.groundBrake : BODY.airBrake) * grip * dt)
 

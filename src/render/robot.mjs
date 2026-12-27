@@ -1,9 +1,9 @@
 // One robot: feet, body, face, gun and everything it has won, bolted on where you can see it.
-import { GUN_ART, LOOKS, PART_ART, THING_ART, face, flat, paint, put } from './art.mjs'
+import { GUN_ART, LOOKS, PART_ART, THING_ART, face, flat, paint, put, saw } from './art.mjs'
 import { SAW } from '../sim/config.mjs'
 
 export function createRobots() {
-  const bodies = new Map(), dressed = (look, color) => { const c = color || LOOKS[look].base, key = look + c; let s = bodies.get(key); if (!s) { s = paint(80, 74, (g) => LOOKS[look].draw(g, c), 40, 44); s.white = flat(s, '#ffffff'); bodies.set(key, s) } return s }
+  const bodies = new Map(), dressed = (look, color) => { const c = color || LOOKS[look].base, key = look + c; let s = bodies.get(key); if (!s) { s = paint(80, 74, (g) => LOOKS[look].draw(g, c), 40, 44); s.white = flat(s, '#ffffff'); s.ring = ring(s); bodies.set(key, s) } return s }
   const faces = LOOKS.map((_, i) => [0, 1, 2, 3, 4, 5].map((mood) => [-1, 0, 1].map((ly) => paint(44, 26, (g) => { const [x, y] = LOOKS[i].face; g.translate(-x, -y); face(g, i, 0.8, ly * 0.8, mood) }))))
   const boots = LOOKS.map((l) => paint(24, 20, (g) => { THING_ART.boot(g); g.fillStyle = l.base; g.fillRect(-3, -3.4, 7, 3) }))
   const spring = paint(24, 24, THING_ART.spring), hand = paint(16, 16, THING_ART.hand)
@@ -11,6 +11,9 @@ export function createRobots() {
   const parts = Object.fromEntries(Object.entries(PART_ART).map(([k, f]) => [k, paint(36, 36, f)]))
   const at = (g, s, x, y, k = 1, turn = 0, flip = 1) => { g.save(); g.translate(x, y); if (turn) g.rotate(turn); g.scale(k * flip, k); put(g, s); g.restore() }
 
+  // A cream line round your own body, so you never lose yourself in a crowd.
+  function ring(s) { const f = flat(s, '#fff4d6'); return paint(92, 86, (g) => { for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6; put(g, f, Math.cos(q) * 4.2, Math.sin(q) * 4.2) } }, 46, 50) }
+  const pinkSaw = paint(36, 36, (g) => saw(g, 13, '#ff8fab'))
   // `a` holds what the eye remembers of this robot between frames: stride, squash, kick, blink.
   function draw(g, f, a, t, o = {}) {
     const n = {}; for (const p of f.parts) n[p] = (n[p] || 0) + 1
@@ -34,7 +37,7 @@ export function createRobots() {
     if (n.coil) at(g, parts.coil, 0, 13, 1.25)
     if (n.vent) at(g, parts.vent, back * 15, 19, 1)
     // body and face
-    const skin = dressed(f.look, f.color); put(g, skin)
+    const skin = dressed(f.look, f.color); if (o.mine) put(g, skin.ring); put(g, skin)
     if (n.boiler) at(g, parts.boiler, back * 10, 6, 0.6 + 0.1 * n.boiler)
     const c = Math.cos(f.aim), s = Math.sin(f.aim), mood = f.dead > 0 ? 2 : a.wince > 0 ? 2 : a.happy > 0 ? 4 : a.scared ? 5 : a.blink > 0 ? 1 : a.cross > 0 || f.wind > 0 ? 3 : 0, [fx, fy] = LOOKS[f.look].face
     at(g, faces[f.look][mood][s < -0.45 ? 0 : s > 0.45 ? 2 : 1], fx * flip + c * 1.6, fy + s * 1.200, 1, 0, flip)
@@ -56,7 +59,7 @@ export function createRobots() {
     g.restore()
     if (n.ram) at(g, parts.ram, f.x + flip * 29, f.y - bob + 2, 1.3 + 0.1 * n.ram, lean, flip)
     // circling and hovering things
-    if (n.saws) for (let i = 0; i < n.saws; i++) { const wide = n.saws > 2 ? SAW.wide : 1, b = t * SAW.turn + i * Math.PI * 2 / n.saws; at(g, parts.saws, f.x + Math.cos(b) * SAW.reach * wide, f.y + Math.sin(b) * SAW.reach * wide * 0.8, wide, t * 16) }
+    if (n.saws) for (let i = 0; i < n.saws; i++) { const wide = n.saws > 2 ? SAW.wide : 1, b = t * SAW.turn + i * Math.PI * 2 / n.saws; at(g, o.foe ? pinkSaw : parts.saws, f.x + Math.cos(b) * SAW.reach * wide, f.y + Math.sin(b) * SAW.reach * wide * 0.8, wide, t * 16) }
     if (n.bird) for (let i = 0; i < n.bird; i++) at(g, parts.bird, f.x - flip * (26 + i * 16), f.y - 44 - i * 14 + Math.sin(t * 9 + i) * 3, 0.95 - i * 0.08, 0, flip)
   }
   return { draw, dressed, guns, parts, faces }

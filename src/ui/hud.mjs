@@ -8,14 +8,14 @@ export const plain = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeA
 
 // Everything on top of the picture during a match. It only touches the page when something changed.
 export function createHud(root, { dash, plate, swap }) {
-  root.innerHTML = '<div class="tower"><i class="lake"></i><u></u></div><div class="top"><ol class="row"></ol><div class="next"><i></i><b></b><span class="pips"><small>rebuilds</small><u></u><u></u><u></u><u></u></span></div></div><div class="feed"></div><div class="card"><img alt=""><div><strong></strong><span class="ammo"></span></div></div><ul class="kit"></ul><div class="spare"><u></u><u></u><u></u><u></u><b></b></div><div class="call"><b></b><span></span></div><div class="tip"></div><div class="down"><img alt=""><p></p><i></i></div><div class="hurt"></div>'
-  const $ = (q) => root.querySelector(q), row = $('.row'), next = $('.next'), feed = $('.feed'), card = $('.card'), kitBox = $('.kit'), call = $('.call'), tip = $('.tip'), down = $('.down'), hurt = $('.hurt'), tower = $('.tower'), spare = $('.spare'), pips = next.querySelector('.pips'), count = next.querySelector('b')
+  root.innerHTML = '<div class="tower"><i class="lake"></i><u></u></div><div class="top"><ol class="row"></ol><div class="next"><i></i><b></b><span class="pips"></span></div></div><div class="feed"></div><div class="card"><img alt=""><div><strong></strong><span class="ammo"></span></div></div><ul class="kit"></ul><div class="spare"><u></u><u></u><u></u><u></u><b></b></div><div class="lives"></div><div class="call"><b></b><span></span></div><div class="tip"></div><div class="down"><img alt=""><p></p><i></i></div><div class="hurt"></div>'
+  const $ = (q) => root.querySelector(q), row = $('.row'), next = $('.next'), feed = $('.feed'), card = $('.card'), kitBox = $('.kit'), call = $('.call'), tip = $('.tip'), down = $('.down'), hurt = $('.hurt'), tower = $('.tower'), spare = $('.spare'), lives = $('.lives'), pips = next.querySelector('.pips'), count = next.querySelector('b')
   const was = new Map(), set = (key, value, fn) => { if (was.get(key) !== value) { was.set(key, value); fn(value) } }
   const TALL = -floorY(RULES.tiers - 1) + 330, yOf = (y) => Math.max(0, Math.min(1, (110 - y) / TALL))
-  let me, seats = new Map(), dots = new Map(), queue = [], showing = 0, wound = 0, killer = null, fallen = 0
+  let me, seats = new Map(), dots = new Map(), queue = [], showing = 0, wound = 0, killer = null, fallen = 0, told = false
   const face = (f, size) => pics.robot(f.look, size, f.color)
   function reset(world, meId) {
-    me = meId; was.clear(); queue = []; showing = 0; wound = 0; killer = null; fallen = 0; feed.innerHTML = ''; kitBox.innerHTML = ''; call.className = 'call'; down.className = 'down'; tip.className = 'tip'; seats = new Map(); dots = new Map(); row.innerHTML = ''; for (const d of tower.querySelectorAll('b')) d.remove()
+    me = meId; was.clear(); queue = []; showing = 0; wound = 0; killer = null; fallen = 0; told = false; feed.innerHTML = ''; kitBox.innerHTML = ''; call.className = 'call'; down.className = 'down'; tip.className = 'tip'; seats = new Map(); dots = new Map(); row.innerHTML = ''; for (const d of tower.querySelectorAll('b')) d.remove()
     const mine = fighter(world, me), order = [...world.fighters].sort((a, b) => world.crews ? (a.team - b.team) : (a === mine ? -1 : b === mine ? 1 : 0))
     for (const f of order) {
       const li = document.createElement('li'); li.style.setProperty('--c', world.crews ? CREWS[f.team % 3].color : LOOKS[f.look].base); li.innerHTML = `<img alt="${plain(f.name)}" src="${face(f, 34)}"><b></b>`; li.className = (f.id === me ? 'me' : '') + (world.crews ? ' crew' : ''); row.append(li); seats.set(f.id, li)
@@ -29,15 +29,16 @@ export function createHud(root, { dash, plate, swap }) {
       if (e.k === 'count') announce(String(e.n), world.twist ? `${TWISTS[world.twist].name}: ${TWISTS[world.twist].line.toLowerCase()}` : world.crews ? 'Last crew standing wins' : 'Last robot standing wins', 'count', 0.85, 3)
       if (e.k === 'go') announce('Riot!', '', 'go', 0.8, 3)
       if (e.k === 'siren') announce(e.last ? 'To the roof!' : 'Climb!', e.last ? 'It floods last' : 'The melt is about to rise', 'hot', 1.7, 2)
-      if (e.k === 'last') announce('Climb! No more rebuilds', fighter(world, me)?.spare ? 'You still have your spare body' : 'This body is your last', 'gold', 2.4, 4)
-      if (e.k === 'spare' && e.id === me) announce('Spare body!', rebuilding(world) ? 'It waits for you after the 4th siren' : 'One more life', 'mint', 2, 3)
+      if (e.k === 'last') announce('No more free bodies', fighter(world, me)?.spare ? 'You still have a spare' : 'This one is your last', 'gold', 2.4, 4)
+      if (e.k === 'spare' && e.id === me) announce('Spare body!', rebuilding(world) ? 'It waits until the free ones run out' : 'One more life', 'mint', 2, 3)
       if (e.k === 'creep') announce('The roof is flooding', 'Finish it', 'hot', 1.8, 3)
-      if (e.k === 'crown') { if (e.id === me) announce('You have the crown', rebuilding(world) ? 'Hold it until the 4th siren for a spare body' : 'Everybody wants it', 'gold', 2, 3); else if (e.from === me) announce(`${fighter(world, e.id).name} took your crown`, 'Take it back', '', 1.6, 2) }
+      if (e.k === 'crown') { if (e.id === me) announce('You have the crown', rebuilding(world) ? 'Keep it until free bodies end: it buys a spare' : 'Everybody wants it', 'gold', 2, 3); else if (e.from === me) announce(`${fighter(world, e.id).name} took your crown`, 'Take it back', '', 1.6, 2) }
       if (e.k === 'crowned' && e.id === me) announce('The crown pays out', 'One spare body', 'mint', 2.2, 5)
       if (e.k === 'duel') { const [p, q] = e.ids.map((id) => fighter(world, id)).sort((x) => x.id === me ? -1 : 1); if (p && q) announce(`${p.id === me ? 'You' : p.name} or ${q.name}`, 'Both mended. One crate', 'duel', 2.2, 4) }
       if (e.k === 'hit' && e.id === me) { wound = Math.min(1, wound + e.n / 40); if (e.px || e.py) hurt.style.setProperty('--turn', `${Math.atan2(-e.py, -e.px) + Math.PI / 2}rad`) }
       if (e.k === 'bolt' && e.id === me && e.form) announce(`${FORMS[e.part][0]}!`, FORMS[e.part][1], 'gold', 2.2, 4)
       else if (e.k === 'bolt' && e.id === me) announce(PARTS[e.part].name + (e.n > 1 ? ` x${e.n}` : ''), PARTS[e.part].line, PARTS[e.part].side, 1.5, 2)
+      if (e.k === 'bolt' && e.id === me && !told && fighter(world, me).kos > 0) { told = true; announce('Beat four', 'and you carry a spare body', 'gold', 1.6, 2) }
       if (e.k === 'take' && e.id === me && e.kind === 'gun') announce(GUNS[e.type].name, GUNS[e.type].line, '', 1.1)
       if (e.k === 'beat') {
         const a = fighter(world, e.by), b = fighter(world, e.id), line = document.createElement('p')
@@ -45,9 +46,8 @@ export function createHud(root, { dash, plate, swap }) {
         if (e.by === me || e.id === me) line.className = 'mine'
         feed.prepend(line); while (feed.children.length > 3) feed.lastChild.remove(); setTimeout(() => line.remove(), 4200)
         if (e.by === me && e.id !== me && e.streak > 1) announce(e.streak === 2 ? 'Two in a row' : `${e.streak} in a row`, '', 'gold', 1, 2)
-        if (e.spent && e.id === me) announce('That was your spare', 'This body is your last', 'gold', 2.2, 3)
+        if (e.spent && e.id === me) announce('That was a spare', fighter(world, me).spare ? 'One more waits' : 'This one is your last', 'gold', 2.2, 3)
         if (!e.back && e.id !== me && [5, 3].includes(e.left) && !world.crews) announce(`${e.left} left`, '', '', 1.2, 1)
-        if (e.by === me && e.id !== me && fighter(world, me).kos === 1 && !world.crews) announce('Your first', `${RULES.spare - 1} more earn you a spare body`, 'gold', 1.6, 2)
         if (e.id === me) { killer = a && a.id !== me ? { f: a, text: `<b>${plain(a.name)}</b> got you with ${withWhat(e.gun)}`, hp: Math.ceil(a.hp) } : { f: b, text: '<b>The melt</b> got you', hp: 0 }; queue = [] }
       }
     }
@@ -63,8 +63,9 @@ export function createHud(root, { dash, plate, swap }) {
     // When does it rise, and how far
     const n = world.surge, to = world.surges[n]
     const wait = world.rising > 0 ? -1 : to === undefined ? -2 : Math.max(0, Math.ceil(to - world.time)); set('next', world.phase === 'count' ? 'c' : wait, (v) => { next.classList.toggle('now', v === -1 || v === -2); count.textContent = v === 'c' ? '' : v === -1 ? 'The melt is rising' : v === -2 ? 'The roof floods next' : `Melt rises in ${v}` })
-    // Four sirens with free rebuilds; and what you have beaten towards a spare body
-    set('sirens', Math.min(RULES.rebuilt, n), (v) => { [...pips.querySelectorAll('u')].forEach((u, i) => u.classList.toggle('gone', i < v)); pips.classList.toggle('over', v >= RULES.rebuilt) })
+    // How long bodies are free; and then, for good, how many you have left
+    const free = Math.max(0, Math.ceil(world.surges[RULES.rebuilt - 1] - world.time)); set('sirens', world.phase === 'count' ? -1 : free, (v) => { pips.textContent = v > 0 ? `free bodies ${v} s` : ''; pips.classList.toggle('soon', v > 0 && v <= 10); pips.classList.toggle('over', v <= 0) })
+    set('lives', free || f.out ? '' : f.dead > 0 ? '' : f.spare, (v) => { lives.className = v === '' ? 'lives' : v ? 'lives on' : 'lives on none'; lives.textContent = v === '' ? '' : v ? `${v} spare ${v > 1 ? 'bodies' : 'body'}` : 'Last body' })
     set('spare', f.spare ? (f.spare > 1 ? 'have2' : 'have') : f.earned ? 'used' : f.kos, (v0) => { const v = v0 === 'have2' ? 'have' : v0; spare.className = `spare ${v === 'have' ? 'have' : v === 'used' ? 'used' : ''}`; [...spare.querySelectorAll('u')].forEach((u, i) => u.classList.toggle('on', v === 'have' || i < v)); spare.lastChild.textContent = v === 'have' ? (f.spare > 1 ? 'Two spare bodies' : 'Spare body') : v === 'used' ? '' : 'to a spare body' })
     set('mark', Math.round(yOf(meltAfter(Math.min(world.surges.length, world.rising > 0 ? n : n + 1))) * 200), (v) => { tower.children[1].style.bottom = `${v / 2}%` })
     set('safe', rebuilding(world), (v) => root.classList.toggle('final', !v))
@@ -77,7 +78,7 @@ export function createHud(root, { dash, plate, swap }) {
     set('swap', offer, (v) => { swap.classList.toggle('on', !!v); if (v) swap.firstChild.innerHTML = `<img alt="${GUNS[v].name}" src="${pics.gun(v, 60, 28)}">` })
     showing -= dt
     if (showing <= 0) { const q = queue.shift(); if (q) { showing = q.time; call.firstChild.textContent = q.big; call.lastChild.textContent = q.small; call.className = 'call'; void call.offsetWidth; call.className = `call on ${q.tone}`; was.delete('hush') } else set('hush', 1, () => call.classList.remove('on')) }
-    set('dead', !f.out && f.dead > 0, (v) => { down.classList.toggle('on', v); if (v && killer) { down.querySelector('img').src = face(killer.f, 64); down.querySelector('p').innerHTML = killer.text + `<small>${killer.hp > 0 ? `${plain(killer.f.name)} had ${killer.hp} health left. ` : ''}${fallen++ ? 'You get a new body' : 'You are rebuilt until the 4th siren'}</small>` } })
+    set('dead', !f.out && f.dead > 0, (v) => { down.classList.toggle('on', v); if (v && killer) { down.querySelector('img').src = face(killer.f, 64); down.querySelector('p').innerHTML = killer.text + `<small>${killer.hp > 0 ? `${plain(killer.f.name)} had ${killer.hp} health left. ` : ''}${fallen++ ? 'You get a new body' : `Free for another ${Math.max(1, Math.ceil(world.surges[RULES.rebuilt - 1] - world.time))} seconds`}</small>` } })
     if (f.dead > 0) down.querySelector('i').style.transform = `scaleX(${1 - f.dead / BODY.respawn})`
     wound = Math.max(0, wound - dt * 1.7); const ache = !up(f) ? 0 : Math.max(wound, f.hp < k.hp * 0.3 ? 0.4 : 0)
     set('wound', Math.round(ache * 20), (v) => { hurt.style.opacity = v / 20 }); set('low', f.hp < k.hp * 0.3 && up(f), (v) => hurt.classList.toggle('beat', v))

@@ -21,7 +21,9 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
     root.classList.toggle('lefty', !!own.lefty); root.style.setProperty('--k', SIZES[own.size] ?? 1); root.style.setProperty('--reach', `${REACH}px`)
     for (const [n, b] of [['dash', dash], ['plate', plate]]) { const [x, y] = spot(n); b.style.setProperty('--x', `${x}px`); b.style.setProperty('--y', `${y}px`) }
   }
-  let arranging = false, drag = null
+  let arranging = false, drag = null, from = [0, 0], flick = 0, trail = []
+  // The glass near an edge runs out, so there a short push counts as a long one.
+  const grab = (s, id, x, y, time) => { const w = root.clientWidth, h = root.clientHeight; s.id = id; s.x = x; s.y = y; s.dx = s.dy = 0; s.t = time; s.far = 0; s.gain = [x, w - x, y, h - y].map((room) => clamp(REACH * 1.1 / Math.max(14, room - 6), 1, 3)); if (s === move) { s.gain[3] = 1; trail = [] } }
   const place = (s) => { const n = Math.hypot(s.dx, s.dy), k = n > REACH ? REACH / n : 1; s.box.style.transform = s.id === null ? '' : `translate(${s.x}px,${s.y}px)`; s.box.classList.toggle('held', s.id !== null); s.box.classList.toggle('hot', s === aim && s.id !== null && n > RING); s.box.lastChild.style.transform = `translate(${s.dx * k}px,${s.dy * k}px)` }
   const drop = (s) => { s.id = null; s.dx = s.dy = 0; place(s) }
   const use = (m) => { if (mode !== m) { mode = m; show() } }
@@ -31,22 +33,23 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
     if (e.pointerType === 'mouse') { use('keys'); mouse.on = true; [mouse.x, mouse.y] = at(e); if (e.button === 0) mouse.fire = true; if (e.button === 2) { held.plate = 1; pressed.plate = true } e.preventDefault(); return }
     use('touch'); e.preventDefault()
     const b = e.target.closest?.('.act')
-    if (b) { const n = b === dash ? 'dash' : b === plate ? 'plate' : 'take'; held[n] = e.pointerId; pressed[n] = true; b.classList.add('pressed'); return }
+    if (b) { const n = b === dash ? 'dash' : b === plate ? 'plate' : 'take'; held[n] = e.pointerId; pressed[n] = true; b.classList.add('pressed'); from = at(e); return }
     const w = root.clientWidth, h = root.clientHeight, [x, y] = at(e), s = (own.lefty ? x > w * 0.53 : x < w * 0.47) ? move : aim
     if (s.id !== null) return
-    s.id = e.pointerId; s.x = x; s.y = y; s.dx = s.dy = 0
-    // Close to an edge the thumb runs out of glass, so there a short push counts as a long one.
-    s.gain = [x, w - x, y, h - y].map((room) => clamp(REACH * 1.1 / Math.max(14, room - 6), 1, 3)); if (s === move) s.gain[3] = 1
     const now = e.timeStamp // when the thumb landed, not when a busy phone got round to it
     if (s === move) { if (now - left < 240) wish = 0.13; left = 0 } // two quick taps with the running thumb dash
-    s.t = now; s.far = 0; place(s)
+    grab(s, e.pointerId, x, y, now); place(s)
   })
   // Followed on the window, so a thumb that slides over a button keeps its stick.
   addEventListener('pointermove', (e) => {
     const [x, y] = at(e)
     if (drag?.id === e.pointerId) { const w = root.clientWidth, h = root.clientHeight, s = drag.b.offsetWidth; own[drag.n] = [Math.round(clamp(drag.from[0] + (own.lefty ? x - drag.x : drag.x - x), 4, w - s - 8)), Math.round(clamp(drag.from[1] + drag.y - y, 4, h - s - 8))]; return layout() }
     if (e.pointerType === 'mouse') { mouse.x = x; mouse.y = y; if (on) mouse.on = true; return }
+    // A thumb that lands on a button and then pushes wanted to aim: give it the stick.
+    if (aim.id === null && move.id !== e.pointerId) for (const [n, b] of Object.entries(names)) if (held[n] === e.pointerId && Math.hypot(x - from[0], y - from[1]) > 14) { held[n] = 0; b.classList.remove('pressed'); grab(aim, e.pointerId, from[0], from[1], e.timeStamp - 999) }
     for (const s of [move, aim]) if (s.id === e.pointerId) {
+      // A quick flick up is a jump, however far to the side the thumb already is.
+      if (s === move) { trail = trail.filter((q) => e.timeStamp - q[2] < 90); trail.push([x, y, e.timeStamp]); const [a, b] = trail[0]; if (b - y > 15 && b - y > Math.abs(x - a) * 0.9) { flick = 0.12; trail = [] } }
       const reach = () => { const dx = x - s.x, dy = y - s.y, l = Math.hypot(dx, dy) || 1, k = 1 / ((dx / l) ** 2 / s.gain[dx < 0 ? 0 : 1] + (dy / l) ** 2 / s.gain[dy < 0 ? 2 : 3]); s.dx = dx * k; s.dy = dy * k }; reach() // longer, never bent
       const n = Math.hypot(s.dx, s.dy), most = REACH * (s === move ? 1.15 : 1.35); s.far = Math.max(s.far, n)
       if (n > most) { const k = (n - most) / n; s.x += (x - s.x) * k; s.y += (y - s.y) * k; reach() } // the ring trails the thumb, so turning back answers at once
@@ -72,7 +75,7 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
   const codes = { KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', KeyW: 'u', ArrowUp: 'u', Space: 'u', KeyS: 'd', ArrowDown: 'd', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'plate', KeyQ: 'plate', KeyF: 'take' }
   addEventListener('keydown', (e) => { if (e.target.closest?.('input')) return; onKey(e); const c = codes[e.code]; if (!on || !c) return; e.preventDefault(); use('keys'); if (!e.repeat && pressed[c] !== undefined) pressed[c] = true; keys.add(c) })
   addEventListener('keyup', (e) => keys.delete(codes[e.code]))
-  const clear = () => { keys.clear(); mouse.fire = false; drop(move); drop(aim); up = false; for (const k of Object.keys(held)) { held[k] = 0; pressed[k] = false } tap = wish = left = 0; for (const b of Object.values(names)) b.classList.remove('pressed') }
+  const clear = () => { keys.clear(); mouse.fire = false; drop(move); drop(aim); up = false; for (const k of Object.keys(held)) { held[k] = 0; pressed[k] = false } tap = wish = left = flick = 0; for (const b of Object.values(names)) b.classList.remove('pressed') }
   addEventListener('blur', clear)
   for (const t of ['touchstart', 'touchmove', 'gesturestart', 'dblclick']) document.addEventListener(t, (e) => { if (on && !e.target.closest?.('[data-free]')) e.preventDefault() }, { passive: false })
   root.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -97,6 +100,7 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
         const rise = -move.dy, slope = rise / (Math.abs(move.dx) + 1); up = up ? rise > REACH * 0.2 && slope > 0.36 : rise > REACH * 0.36 && slope > 0.63; o.up = up
         if (o.my > 0 && move.dy < Math.abs(move.dx) * 1.1) o.my = 0
       } else up = false
+      if (flick > 0) { flick -= dt; o.up = true }
       if (wish > 0) { wish -= dt; if (n > 16 || wish <= 0) { wish = 0; o.dash = true; if (n > 7) { o.mx = move.dx / n; o.my = move.dy / n } } }
       const a = Math.hypot(aim.dx, aim.dy)
       if (aim.id !== null && a > 8) { last = [aim.dx / a, aim.dy / a]; [o.ax, o.ay] = last; o.fire = a > RING; o.assist = 1 }

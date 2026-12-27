@@ -6,6 +6,8 @@ const RELAYS = ['wss://relay.notoshi.win', 'wss://relay.snort.social', 'wss://no
 // and an answer at once when it is given by number, so the first is listed both ways.
 const ICE = [{ urls: ['stun:162.159.207.0:3478', 'stun:[2606:4700:49::]:3478', 'stun:stun.cloudflare.com:3478'] }, { urls: 'stun:stun.l.google.com:19302' }]
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+// Trystero needs this; phones from before 2024 do not have it.
+Promise.withResolvers ??= function () { let resolve, reject; const promise = new this((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => LETTERS[n % LETTERS.length]).join('')
 export const codeIn = (hash) => /^#([A-HJKMNP-Z2-9]{10})$/.exec(hash)?.[1] || null
 

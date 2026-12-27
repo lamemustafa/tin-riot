@@ -28,6 +28,7 @@ export function createScene(view, { calm = false } = {}) {
   const star = paint(70, 70, (q) => { poly(q, Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, r = i % 2 ? 13 : 32; return [Math.cos(a) * r, Math.sin(a) * r] }), '#fff3b0', 0) })
   const steamGrad = canvas(4, 128); { const q = steamGrad.getContext('2d'), k = q.createLinearGradient(0, 0, 0, 128); k.addColorStop(0, 'rgba(255,140,60,0)'); k.addColorStop(1, 'rgba(255,150,60,.62)'); q.fillStyle = k; q.fillRect(0, 0, 4, 128) }
   const meltGrad = canvas(4, 128); { const q = meltGrad.getContext('2d'), k = q.createLinearGradient(0, 0, 0, 128); for (const [at, c] of [[0, '#fff3a0'], [0.07, '#ffd04a'], [0.25, '#ff8a2a'], [1, '#c22a3a']]) k.addColorStop(at, c); q.fillStyle = k; q.fillRect(0, 0, 4, 128) }
+  const beacon = canvas(128, 4); { const q = beacon.getContext('2d'), k = q.createLinearGradient(0, 0, 128, 0); k.addColorStop(0, 'rgba(255,60,40,0)'); k.addColorStop(0.5, 'rgba(255,60,40,.3)'); k.addColorStop(1, 'rgba(255,60,40,0)'); q.fillStyle = k; q.fillRect(0, 0, 128, 4) }
   const pics = new Map(), pic = (key, fn) => { let s = pics.get(key); if (!s) { s = fn(); pics.set(key, s) } return s }
   const cam = { x: 2300, y: 0, z: 1, w: 1200, h: 560, scale: 1, set: false }, memory = new Map(), prev = new Map()
   let bits = [], words = [], rings = [], loot = new Map(), met = new Map(), t = 0, me = null, world = null, sharp = 1, shake = 0, cw = 0, ch = 0, lit = 0, looked = { x: 0, y: 0 }
@@ -50,7 +51,7 @@ export function createScene(view, { calm = false } = {}) {
       } else if (e.k === 'hit' && a) {
         a.flash = 0.09; a.wince = 0.16
         if (near) sparks(e.x, e.y, e.n > 20 ? 7 : 3, e.by === me ? '#fff3a0' : '#ffb08a', 260)
-        if (e.by === me && !mine) { a.tab = (a.tabAge < 0.35 ? a.tab : 0) + e.n; a.tabAge = 0; if (a.word && a.word.age < 0.4 && words.includes(a.word)) { a.word.text = String(Math.round(a.tab)); a.word.age = 0; a.word.size = Math.min(34, 19 + a.tab / 6); a.word.x = f.x; a.word.y = f.y - 46 } else { word(Math.round(a.tab), f.x + R(8), f.y - 46, { c: '#fff3a0', size: Math.min(34, 19 + e.n / 5) }); a.word = words[words.length - 1] } }
+        if (e.by === me && !mine) { a.tab = (a.tabAge < 0.35 ? a.tab : 0) + e.n; a.tabAge = 0; if (a.word && a.word.age < 0.4 && words.includes(a.word)) { a.word.text = String(Math.round(a.tab)); a.word.age = 0; a.word.size = Math.min(34, 19 + a.tab / 6); a.word.x = f.x; a.word.y = f.y - 68 } else { word(Math.round(a.tab), f.x + R(8), f.y - 68, { c: '#fff3a0', size: Math.min(34, 19 + e.n / 5) }); a.word = words[words.length - 1] } }
         if (mine) { a.pop = 0.3; if (e.n > 16 && !calm) shake = Math.min(5, shake + e.n / 14) }
       } else if (e.k === 'beat') {
         if (near) {
@@ -108,6 +109,8 @@ export function createScene(view, { calm = false } = {}) {
       if (close > 0.86 && close < 1.3) pull = Math.min(1.13, 1 + (close - 0.86) * 0.5)
       if (close < 0.6 && w.phase === 'play' && w.fighters.filter((e) => !e.out).length === 2) pull = 0.9 // the last two: move in
     }
+    // At the edge of the tower look inwards: there is nothing to see in the sky.
+    if (f) { const map = heap(w.map), q = map.tiers[clamp(Math.floor(-f.y / RULES.tier), 0, map.tiers.length - 1)], vw = cw / base, l = q.x - (f.sx - vw / 2), r = f.sx + vw / 2 - q.x - q.w; if (q.w > vw * 0.7) lx += clamp(l * 0.6, 0, vw * 0.17) - clamp(r * 0.6, 0, vw * 0.17) }
     const k = cam.set ? 1 - Math.exp(-dt * 7) : 1, kz = cam.set ? 1 - Math.exp(-dt * 2.2) : 1
     looked.x += (lx - looked.x) * k; looked.y += (ly - looked.y) * k; cam.z += (pull - cam.z) * kz
     cam.scale = base / cam.z; cam.w = cw / cam.scale; cam.h = ch / cam.scale
@@ -130,8 +133,12 @@ export function createScene(view, { calm = false } = {}) {
     const high = clamp((-cam.y + 60) / 2100, 0, 1), top = (1 - high) * 330
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(skyStrip, 0, top, 4, 182, 0, 0, cw, ch)
     const strip = (s, k, y) => { const W = s.w * S * 0.9, x0 = ((-cam.x * k * S) % W + W) % W - W, yy = ch / 2 - (cam.y * k) * S + y * S; for (let x = x0; x < cw; x += W) g.drawImage(s.c, Math.round(x), Math.round(yy), Math.ceil(W) + 1, s.h * S * 0.9); const floor = yy + s.h * S * 0.9; if (floor < ch) { g.fillStyle = s === far ? '#6a4386' : '#43306e'; g.fillRect(0, floor - 1, cw, ch - floor + 2) } }
+    // Inside the tower there is no sky to see, so most frames skip the most expensive part of the picture.
+    const lo = Math.floor(-B / RULES.tier), hi = Math.floor(-T / RULES.tier), inside = lo >= 0 && hi < map.tiers.length - 1 && map.tiers.slice(lo, hi + 2).every((q) => q.x + 24 < L && q.x + q.w - 24 > RR)
+    if (!inside) {
     const sx = cw * 0.68 - cam.x * 0.03 * S, sy = ch * 0.42 - cam.y * 0.05 * S; g.drawImage(sunDisc.c, sx - 210 * S, sy - 210 * S, 420 * S, 420 * S)
     strip(far, 0.12, -150); strip(mid, 0.26, -120)
+    }
 
     g.setTransform(S, 0, 0, S, ox, oy)
     // ---- the mountain ----
@@ -168,7 +175,7 @@ export function createScene(view, { calm = false } = {}) {
       if (w.crews) badge(f)
       if (f.jet) { g.save(); g.translate(f.x, f.y + 22); const k = 0.8 + Math.random() * 0.5; g.fillStyle = '#ff8a2a'; g.beginPath(); g.moveTo(-7, 0); g.lineTo(0, 26 * k); g.lineTo(7, 0); g.fill(); g.fillStyle = '#fff3a0'; g.beginPath(); g.moveTo(-4, 0); g.lineTo(0, 14 * k); g.lineTo(4, 0); g.fill(); g.restore(); if (Math.random() < dt * 34) smoke(f.x, f.y + 36, 1, 0, 40, 7) }
       if (f.dash > 0) { g.globalAlpha = 0.25; for (const j of [1, 2]) put(g, robots.dressed(f.look, f.color), f.x - f.dx * j * 24, f.y - f.dy * j * 24); g.globalAlpha = 1 }
-      robots.draw(g, f, a, t, {})
+      robots.draw(g, f, a, t, { mine: f.id === me, foe: mineTeam !== undefined && f.team !== mineTeam })
       if (f.safe > 0.05) { g.globalAlpha = Math.min(0.8, f.safe * 2) * (0.5 + 0.2 * Math.sin(t * 12)); g.strokeStyle = '#9ff4ff'; g.lineWidth = 3; g.beginPath(); g.arc(f.x, f.y, 39, 0, 7); g.stroke(); g.globalAlpha = 1 }
       f.x = keep[0]; f.y = keep[1]
     }
@@ -187,7 +194,8 @@ export function createScene(view, { calm = false } = {}) {
     drawBits(dt)
     if (w.rising > 0) warn(w, L, RR, T, B)
     meltFront(w, L, RR, B, dt)
-    for (const f of w.fighters) if (up(f) && shown(f.x, f.y, 60)) bar(f, recall(f), w, id, dt)
+    for (const f of w.fighters) if (f !== focus && up(f) && shown(f.x, f.y, 60)) bar(f, recall(f), w, id, dt)
+    if (focus && up(focus)) bar(focus, recall(focus), w, id, dt)
     drawWords(dt)
     for (const q of w.offers) if (q.to === id && focus && up(focus)) {
       // They fly out of the beaten robot, float along beside you, settle when you slow down, and light up when ready.
@@ -197,7 +205,7 @@ export function createScene(view, { calm = false } = {}) {
         g.globalAlpha = q.set ? 1 : 0.8; capsule(x, y, q.parts[n], (0.5 + 0.5 * u) * (ready ? left < 2 ? 1.05 + Math.sin(t * 14) * 0.06 : 1.05 : 0.9)); g.globalAlpha = 1
         if (q.set && !ready) { g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 26, -1.57, -1.57 + 6.28 * (1 - q.arm / CAN.arm)); g.stroke() }
         if (u < 1) continue
-        label(p.name, x, y - 48, 15, '#fff'); label(p.hint, x, y - 33, 13, PART_TONE[p.side]); if (!ready) continue
+        label(p.name, x, y + 38, 15, '#fff'); label(p.hint, x, y + 54, 13, PART_TONE[p.side]); if (!ready) continue
         g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.globalAlpha = 0.8; g.beginPath(); g.arc(x, y, 27, -1.57, -1.57 + 6.28 * Math.max(0, left / CAN.choose)); g.stroke(); g.globalAlpha = 1
         const d = n ? 1 : -1; g.fillStyle = '#fff'; for (const j of [0, 1]) { g.globalAlpha = (Math.sin(t * 9 - j * 1.4) + 1) / 2; g.beginPath(); g.moveTo(q.ax + d * (30 + j * 11), y - 7); g.lineTo(q.ax + d * (38 + j * 11), y); g.lineTo(q.ax + d * (30 + j * 11), y + 7); g.fill() } g.globalAlpha = 1
       }
@@ -229,7 +237,7 @@ export function createScene(view, { calm = false } = {}) {
   function bar(f, a, w, id, dt) {
     const k = kit(f), now = f.hp / k.hp, own = f.id === id, x = f.sx, y = f.sy - (k.n.fuse || k.n.wire ? 56 : 46); a.bar = a.bar < now ? now : a.bar + (now - a.bar) * Math.min(1, dt * 5)
     const mate = w.crews && !own && f.team === fighter(w, id)?.team, c = own ? (now < 0.35 && t * 5 % 2 < 1 ? '#fff' : '#7dffb8') : w.crews ? CREWS[f.team % 3].color : '#ff6b81', W = own ? 54 : 44
-    if (w.crews) mark(x - W / 2 - 9, y, CREWS[f.team % 3])
+    if (w.crews) mark(x - W / 2 - 12, y, CREWS[f.team % 3])
     // The first time a rival comes near, it is introduced
     if (!own && f.bot && id === me && w.phase === 'play') { let s = met.get(f.id); if (s === undefined && Math.abs(f.sx - cam.x) < cam.w * 0.42 && Math.abs(f.sy - cam.y) < cam.h * 0.42) met.set(f.id, s = t); if (s !== undefined && t - s < 2.4) { label(f.name, x, y - 28, 16, '#fff', 1); label(RIVALS[f.bot].line, x, y - 13, 12, '#ffe9b0', 0.95) } }
     if (!own && now > 0.99 && !w.crews && w.crown !== f.id) { if (f.hurt > 6 && !(t - (met.get(f.id) ?? -9) < 2.4)) return label(f.name, x, y, 13, '#e6e2ff', 0.75) }
@@ -242,7 +250,7 @@ export function createScene(view, { calm = false } = {}) {
       if (f.wind > 0) label('...', x, y - 14, 18, '#ff6fa8')
     } else if (mate) label(f.name, x, y - 13, 12, '#e6e2ff', 0.8)
   }
-  function mark(x, y, c) { g.fillStyle = c.color; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); if (c.mark === 'square') g.rect(x - 5, y - 5, 10, 10); else if (c.mark === 'disc') g.arc(x, y, 5.4, 0, 7); else { g.moveTo(x, y - 6); g.lineTo(x + 6, y + 5); g.lineTo(x - 6, y + 5); g.closePath() } g.fill(); g.stroke() }
+  function mark(x, y, c) { g.fillStyle = c.color; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); if (c.mark === 'square') g.rect(x - 7, y - 7, 14, 14); else if (c.mark === 'disc') g.arc(x, y, 7.6, 0, 7); else { g.moveTo(x, y - 9); g.lineTo(x + 9, y + 7); g.lineTo(x - 9, y + 7); g.closePath() } g.fill(); g.stroke() }
   // A Needle lining up is drawn for everybody. It is the warning.
   function aimLine(map, f, w) { const k = 1 - f.wind / GUNS.needle.wind, c = Math.cos(f.aim), s = Math.sin(f.aim), hit = ray(map, f.x, f.y, c * 1150, s * 1150, 2, w.plates, f.team), d = 1150 * (hit ? hit.t : 1); g.strokeStyle = f.id === me ? '#ffe45c' : '#ff2f6a'; g.globalAlpha = 0.35 + 0.6 * k; g.lineWidth = 1.5 + 3 * k; g.beginPath(); g.moveTo(f.sx + c * 50, f.sy + s * 50); g.lineTo(f.sx + c * d, f.sy + s * d); g.stroke(); g.globalAlpha = 1 }
   function guide(map, f, w) { // short dashes as far as the gun carries; for a lobbed shot, its curve
@@ -257,13 +265,14 @@ export function createScene(view, { calm = false } = {}) {
   }
   function marks(w, f) {
     const near = w.fighters.filter((e) => e !== f && up(e) && foes(e, f)).map((e) => [Math.hypot(e.x - f.x, e.y - f.y), e]).filter(([d]) => d < 1300).sort((a, b) => a[0] - b[0]).slice(0, 3), px = 30 * Math.min(1.300, (cam.css ? 1 / cam.css : 1) / cam.scale)
-    const list = near.map(([d, e]) => ({ x: e.sx, y: e.sy, e, k: 1 - d / 1700 }))
+    const list = near.map(([d, e]) => ({ x: e.sx, y: e.sy, e, k: 1 - d / 1700 })), king = w.fighters.find((e) => e.id === w.crown && e !== f && up(e))
+    if (king && !list.some((m) => m.e === king)) list.push({ x: king.sx, y: king.sy, e: king, k: 1 })
     for (const c of w.crates) if (c.chute && Math.hypot(c.x - f.x, c.y - f.y) < 1500) list.push({ x: c.x, y: c.y, box: true, k: 1 })
     for (const m of list) {
       const dx = m.x - cam.x, dy = m.y - cam.y, unit = 1 / (cam.scale * (cam.css || 1)), hx = cam.w / 2 - 34, hy = cam.h / 2 - (dy < 0 ? Math.max(40, 84 * unit) : 40); // below the faces at the top
       if (Math.abs(dx) < cam.w / 2 - 6 && Math.abs(dy) < cam.h / 2 - 2) continue
       const k = Math.min(hx / Math.abs(dx || 1), hy / Math.abs(dy || 1)), x = cam.x + dx * k, y = cam.y + dy * k, a = Math.atan2(dy, dx)
-      g.save(); g.translate(x, y); g.globalAlpha = 0.55 + 0.45 * m.k; g.rotate(a); poly(g, [[25, 0], [14, -9], [14, 9]], m.box ? '#ffc93c' : w.crews ? CREWS[m.e.team % 3].color : '#ff6b81', 2.4); g.rotate(-a); disc(g, 0, 0, 16, '#2a2550', 2.4); g.scale(0.5, 0.5); if (m.box) put(g, things.crate); else put(g, robots.dressed(m.e.look, m.e.color), 0, 6); g.restore()
+      g.save(); g.translate(x, y); g.globalAlpha = 0.55 + 0.45 * m.k; g.rotate(a); poly(g, [[25, 0], [14, -9], [14, 9]], m.box || m.e?.id === w.crown ? '#ffc93c' : w.crews ? CREWS[m.e.team % 3].color : '#ff6b81', 2.4); g.rotate(-a); disc(g, 0, 0, 16, '#2a2550', 2.4); g.scale(0.5, 0.5); if (m.box) put(g, things.crate); else put(g, robots.dressed(m.e.look, m.e.color), 0, 6); if (m.e?.id === w.crown) poly(g, [[-17, -22], [-20, -44], [-8, -33], [0, -50], [8, -33], [20, -44], [17, -22]], '#ffd23f', 4); g.restore()
     }
     g.globalAlpha = 1
   }
@@ -289,8 +298,8 @@ export function createScene(view, { calm = false } = {}) {
   // Before the melt climbs, red light sweeps the walls and a line shows how high it will come.
   function warn(w, L, RR, T, B) {
     const soon = w.rising > RULES.rise, y = meltAfter(w.surge)
-    if (soon && !calm) { const s = (Math.sin(t * 7) + 1) / 2, k = g.createLinearGradient(L, 0, RR, 0), at = (t * 0.8) % 1; k.addColorStop(0, 'rgba(255,50,40,0)'); k.addColorStop(Math.max(0.01, Math.min(0.98, at)), `rgba(255,60,40,${0.16 + 0.12 * s})`); k.addColorStop(1, 'rgba(255,50,40,0)'); g.fillStyle = k; g.fillRect(L, T, RR - L, B - T) }
-    if (y > T && y < B) { g.strokeStyle = '#ffd04a'; g.lineWidth = 4; g.globalAlpha = 0.55 + 0.4 * Math.sin(t * 9); g.setLineDash([22, 14]); g.lineDashOffset = -t * 60; g.beginPath(); g.moveTo(L, y); g.lineTo(RR, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; for (let x = Math.ceil(L / 840) * 840; x < RR; x += 840) label('melt comes up to here', x, y - 14, 13, '#ffd04a') }
+    if (soon && !calm) { const at = (t * 0.8) % 1 * 1.6 - 0.3, W = (RR - L) * 0.8; g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 7); g.drawImage(beacon, L + (RR - L) * at - W / 2, T, W, B - T); g.globalAlpha = 1 }
+    if (y > T && y < B) { g.strokeStyle = '#ffd04a'; g.lineWidth = 4; g.globalAlpha = 0.55 + 0.4 * Math.sin(t * 9); g.setLineDash([22, 14]); g.lineDashOffset = -t * 60; g.beginPath(); g.moveTo(L, y); g.lineTo(RR, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; label('The melt comes up to here', L + 20 + Math.max(150, cam.w * 0.2), y - 14, 13, '#ffd04a') }
   }
   function meltFront(w, L, RR, B, dt) {
     const y = w.melt; if (y > B + 160) return
