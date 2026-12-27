@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DARES, PAINTS, daySeed, deal, record, today } from '../src/ui/save.mjs'
+import { DARES, PAINTS, daySeed, deal, mend, record, today } from '../src/ui/save.mjs'
 import { RANK } from '../src/game/tally.mjs'
 const d = () => ({ heat: 3, bestHeat: 3, matches: 0, wins: 0, streak: 0, bestStreak: 0, kos: 0, found: [], dares: ['three', 'win', 'parts'], done: 1, daily: null })
 const m = (more = {}) => ({ kos: 0, air: 0, bath: 0, dodges: 0, bolts: 0, twice: 0, dips: 0, blocks: 0, payback: 0, roof: 0, guns: {}, found: [], won: false, place: 5, of: 10, ...more })
@@ -17,3 +17,5 @@ test('today keeps the best try and leaves the heat alone', () => {
 })
 test('a day has one tower, and the next day another', () => { assert.equal(daySeed('2026-12-27'), daySeed('2026-12-27')); assert.notEqual(daySeed('2026-12-27'), daySeed('2026-12-28')); assert.match(today(new Date(2026, 0, 5)), /^2026-01-05$/) })
 test('places are said the way people say them', () => assert.deepEqual([1, 2, 3, 4, 10, 11].map(RANK), ['1st', '2nd', '3rd', '4th', '10th', '11th']))
+test('a damaged save never stops the game', () => { for (const bad of [null, 7, 'x', [], { found: null }, { look: 99 }, { mode: 'duel' }, { heat: 'hot' }, { daily: { day: 3 } }, { dash: ['a', 2] }, { name: 5, dares: [1, 2] }]) { const s = mend(bad); assert.ok(s.look >= 0 && s.look <= 9 && s.heat >= 1 && Array.isArray(s.found) && Array.isArray(s.dares) && s.mode === 'riot' && s.dash === null) } assert.equal(mend({ heat: 4, name: 'Bo' }).heat, 4) })
+test('last of three crews with nothing to show cools down too', () => { const a = d(); assert.equal(record(a, m({ place: 3, of: 3 })).change, -1); assert.equal(record(a, m({ place: 3, of: 3, kos: 4 })).change, 0) })

@@ -16,7 +16,7 @@ export function checkStart(m) {
   const crews = m.crews === true, many = crews ? CREW * 3 : RULES.robots
   if (!Array.isArray(m.players) || m.players.length !== many || !Number.isInteger(m.seed)) return null
   const players = m.players.map((p, i) => ({ id: SEATS[i], name: name(p?.name, 'Robot'), look: look(p?.look), color: color(p?.color), bot: Object.hasOwn(RIVALS, p?.bot) ? p.bot : null, team: Number.isInteger(p?.team) && p.team >= 0 && p.team < many ? p.team : i }))
-  return { seed: m.seed, crews, players }
+  return { seed: m.seed, crews, players, n: (m.n | 0) & 255 }
 }
 
 // Playing with a friend: the room screen, starting, starting again, and what happens when a phone drops out.
@@ -74,7 +74,7 @@ export function createTogether(ui, me, { make = createRoom, store = globalThis.s
       const back = peer !== from; peer = from; friend = { name: name(m.name, ''), look: look(m.look), color: color(m.color), who: String(m.who).slice(0, 12) }
       if (!host && (m.sides === 'crews' || m.sides === 'riot')) sides = m.sides
       clearTimeout(timer); stuck = false; say = host ? `${called()} is in. Start when you like.` : `${called()} will start the match.`
-      if (host && back && session && live && session.world.phase !== 'over') { session.back(); room.tell({ ...live, t: 'start' }, from); ui.note(`${called()} is back`, '') }
+      if (host && back && session && live && session.world.phase !== 'over') { live.n = (live.n + 1) & 255; session.back(live.n); room.tell({ ...live, t: 'start' }, from); ui.note(`${called()} is back`, '') }
       paint(); return
     }
     if (m.t === 'full' && !host) { stuck = true; clearTimeout(timer); say = 'Two people are already in this match. Ask for a new link.'; return paint() }
@@ -85,17 +85,20 @@ export function createTogether(ui, me, { make = createRoom, store = globalThis.s
     if (m.t === 'again') { if (host && asked) return start(); wanted = true; return ui.refresh() }
     if (m.t === 'away') { quiet = !!m.on; if (ui.playing()) ui.note(quiet ? `${called()} stepped away` : `${called()} is back`, '') }
   }
+  // Is the friend's robot still in a match that I am already out of?
+  const still = () => { const w = session?.world; return !!(friend && w && w.phase === 'play' && w.fighters.find((f) => f.id === (host ? 'b' : 'a') && !f.out)) }
   const send = (b) => { if (peer) room?.send(b, peer) }
   // What main.mjs needs from a match, plus what the last screen's button does.
   const shape = (s) => Object.assign(s, { again })
   function start() {
     if (!host || !friend || !room) return
     session?.stop(); asked = wanted = false; const seed = (Math.random() * 1e9) | 0, crews = sides === 'crews', players = lineup(pair(), { crews })
-    live = { seed, crews, players }; room.tell({ t: 'start', ...live }, peer)
+    live = { seed, crews, players, n: ((live?.n ?? 0) + 1) & 255 }; room.tell({ t: 'start', ...live }, peer)
     session = createHost({ ...live, heat: me().heat }, { send }); ui.begin(shape(session))
   }
   function again() {
     if (!friend) { drop(); wait(); return ui.room(view()) }
+    if (still()) return ui.refresh()
     if (host) return start()
     asked = true; room.tell({ t: 'again' }, peer); ui.refresh()
   }
@@ -118,7 +121,8 @@ export function createTogether(ui, me, { make = createRoom, store = globalThis.s
     // A new name or robot while waiting
     changed() { if (!room) return; if (peer) hello(peer); if (friend) say = host ? `${called()} is in. Start when you like.` : `${called()} will start the match.`; paint() },
     // The words on the last screen's button
-    get wait() { return asked && friend ? `Asked ${called()}` : '' },
+    get wait() { return still() ? `${called()} is still playing` : asked && friend ? `Asked ${called()}` : '' },
+    get stay() { return host && still() ? `Leave, and end it for ${called()}` : '' },
     get wish() { return wanted && friend ? `${called()} wants another` : friend ? '' : 'Your friend is gone' },
   }
 }

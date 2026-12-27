@@ -1,9 +1,26 @@
+import { PARTS } from '../sim/config.mjs'
 // What this phone remembers. If storage is blocked the game still plays; it just forgets.
 const KEY = 'tin-riot-2'
 const fresh = () => ({ name: '', look: 0, paint: 0, mode: 'riot', sound: true, music: true, calm: false, upright: false, buzz: true, reach: 1, size: 1, lefty: false, dash: null, plate: null, heat: 1, bestHeat: 1, matches: 0, wins: 0, streak: 0, bestStreak: 0, kos: 0, found: [], dares: [], done: 0, daily: null, taught: 0 })
 let data = fresh()
+// A save can be damaged or come from another version. Each field is kept only if it makes sense.
+const LIMIT = { look: [0, 9], paint: [0, 7], reach: [0, 2], size: [0, 2], heat: [1, 10], bestHeat: [1, 10] }
+export function mend(raw) {
+  const d = fresh(); if (!raw || typeof raw !== 'object') return d
+  for (const k of Object.keys(d)) {
+    const v = raw[k], [lo, hi] = LIMIT[k] || [0, 1e9]
+    if (typeof d[k] === 'boolean') { if (typeof v === 'boolean') d[k] = v } else if (typeof d[k] === 'number') { if (Number.isInteger(v) && v >= lo && v <= hi) d[k] = v }
+  }
+  if (typeof raw.name === 'string') d.name = raw.name.slice(0, 10)
+  if (['riot', 'crews', 'daily'].includes(raw.mode)) d.mode = raw.mode
+  for (const k of ['dash', 'plate']) if (Array.isArray(raw[k]) && raw[k].length === 2 && raw[k].every(Number.isFinite)) d[k] = raw[k]
+  for (const k of ['found', 'dares']) if (Array.isArray(raw[k])) d[k] = [...new Set(raw[k].filter((x) => typeof x === 'string'))]
+  d.found = d.found.filter((p) => Object.hasOwn(PARTS, p))
+  const t = raw.daily; if (t && typeof t.day === 'string' && Number.isInteger(t.place) && Number.isInteger(t.kos)) d.daily = { day: t.day, place: t.place, kos: t.kos, tries: t.tries | 0 }
+  return d
+}
 try {
-  data = { ...data, ...JSON.parse(localStorage.getItem(KEY) || '{}') }
+  data = mend(JSON.parse(localStorage.getItem(KEY) || '{}'))
   if (!localStorage.getItem(KEY)) { // the first version of the game: keep the name and how the hands like it
     const old = JSON.parse(localStorage.getItem('tin-riot-1') || 'null'); if (old) for (const k of ['name', 'sound', 'music', 'calm', 'upright', 'buzz', 'reach', 'size', 'lefty']) if (typeof old[k] === typeof data[k]) data[k] = old[k]
   }
@@ -48,7 +65,7 @@ export function record(d, m, { daily = null } = {}) {
   const was = d.heat, before = d.done, news = m.found.filter((p) => !d.found.includes(p))
   d.matches++; d.kos += m.kos; d.found.push(...news)
   if (m.won) { d.wins++; d.streak++; d.bestStreak = Math.max(d.bestStreak, d.streak) } else d.streak = 0
-  if (!daily) { d.heat = m.won ? Math.min(HEAT, d.heat + 1) : m.place > Math.ceil(m.of * 0.7) ? Math.max(1, d.heat - 1) : d.heat; d.bestHeat = Math.max(d.bestHeat, d.heat) }
+  if (!daily) { d.heat = m.won ? Math.min(HEAT, d.heat + 1) : (m.of < 4 ? m.place === m.of && m.kos < 2 : m.place > Math.ceil(m.of * 0.7)) ? Math.max(1, d.heat - 1) : d.heat; d.bestHeat = Math.max(d.bestHeat, d.heat) }
   else if (d.daily?.day !== daily || m.place < d.daily.place || m.place === d.daily.place && m.kos > d.daily.kos) d.daily = { day: daily, place: m.place, kos: m.kos, tries: (d.daily?.day === daily ? d.daily.tries : 0) + 1 }
   else d.daily.tries++
   const dares = deal(d).map((k) => { const n = Math.min(DARES[k].goal, DARES[k].count(m)); return { id: k, text: DARES[k].text, n, goal: DARES[k].goal, ok: n >= DARES[k].goal } })

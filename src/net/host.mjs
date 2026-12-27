@@ -3,7 +3,7 @@ import { packPicture, readThumbs, kindOf, THUMBS } from './wire.mjs'
 const QUIET = 90 // steps without a word before a bot looks after the friend's robot
 
 // The phone that made the link runs the match for both. `link` = { send(buffer) }
-export function createHost({ players, seed, heat, crews, friend = 'b' }, link) {
+export function createHost({ players, seed, heat, crews, friend = 'b', n = 0 }, link) {
   const local = createLocal({ players, seed, heat, crews, me: 'a' }), { world, far } = local
   let queue = [], got = 0, done = 0, held = {}, silent = 0, deep = 0, minded = false, seen = 0, batches = [], gone = false
   function thumbs() {
@@ -21,14 +21,14 @@ export function createHost({ players, seed, heat, crews, friend = 'b' }, link) {
     receive(buffer) {
       if (kindOf(buffer) !== THUMBS) return
       let m; try { m = readThumbs(buffer) } catch { return }
-      if (gone) return
+      if (gone || m.n !== n) return
       if (m.seen > seen && m.seen <= world.tick) { seen = m.seen; batches = batches.filter((b) => b[0] > seen) }
       for (const t of m.list) if (t.seq > got) { got = t.seq; queue.push(t) }
       if (queue.length > 60) queue = queue.slice(-6)
     },
     // The friend dropped out, or came back with a fresh page that counts from zero.
     lost() { gone = true; queue = [] },
-    back() { gone = false; queue = []; got = done = 0; silent = 0; seen = world.tick; batches = [] },
+    back(k) { n = k; gone = false; queue = []; got = done = 0; silent = 0; seen = world.tick; batches = [] },
     tick(input) {
       thumbs()
       const events = local.tick(input)
@@ -36,7 +36,7 @@ export function createHost({ players, seed, heat, crews, friend = 'b' }, link) {
       if (!gone && world.tick % 2 === 0) this.show()
       return events
     },
-    show() { link.send(packPicture(world, friend, done, batches)) },
+    show() { try { link.send(packPicture(world, friend, done, batches, n)) } catch {} }, // a link that breaks must not stop the match here
     stop() { gone = true },
   }
 }

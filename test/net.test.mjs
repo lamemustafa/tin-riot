@@ -61,3 +61,11 @@ test('junk from the wire is ignored', () => {
   for (const junk of [new ArrayBuffer(0), new Uint8Array([1]).buffer, new Uint8Array([2, 3, 4]).buffer, new Uint8Array(500).fill(255).buffer, new Uint8Array(500).fill(1).buffer]) { p.host.receive(junk); p.guest.receive(junk) }
   p.run(200); assert.ok(p.host.world.fighters.every((f) => Number.isFinite(f.x) && Number.isFinite(f.vx)))
 })
+test('a new match ignores what is left on the line from the last one', () => {
+  const players = lineup([{ name: 'One', look: 0 }, { name: 'Two', look: 1 }], {}), box = { a: [], b: [] }
+  const old = createHost({ players, seed: 3, heat: 3, n: 1 }, { send: (b) => box.a.push(b) }); for (let i = 0; i < 400; i++) old.tick({})
+  const host = createHost({ players, seed: 4, heat: 3, n: 2 }, { send: (b) => box.b.push(b) }), guest = createGuest({ players, seed: 4, n: 2 }, { send: (b) => host.receive(b) })
+  guest.receive(box.a.at(-1)); for (let i = 0; i < 60; i++) host.receive(packThumbs(0, [{ seq: 900 + i, input: round({ mx: 1 }) }], 1))
+  for (let i = 0; i < 400; i++) { host.tick({}); while (box.b.length) guest.receive(box.b.shift()); guest.tick({ mx: 1 }) }
+  assert.ok(guest.world.tick > 300, 'the picture moves'); assert.equal(host.minded, false, 'the friend still drives')
+})

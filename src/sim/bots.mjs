@@ -47,7 +47,7 @@ export function think(world, minds, dt) {
   for (const m of minds.values()) if (m.target) hunted.set(m.target, (hunted.get(m.target) || 0) + 1)
   for (const f of world.fighters) {
     const m = minds.get(f.id); if (!m) continue
-    if (up(f)) out[f.id] = decide(world, f, m, hunted, dt); else { m.target = null; m.way = null; m.goal = null; m.think = 0; m.seen = 0 }
+    if (up(f)) out[f.id] = decide(world, f, m, hunted, dt); else { m.target = null; m.way = null; m.goal = null; m.think = 0; m.seen = 0; m.stuck = 0; m.errand = false }
   }
   return out
 }

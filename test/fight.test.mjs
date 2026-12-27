@@ -54,3 +54,12 @@ test('a thumb held up jumps once, then flies until the tank is dry, and hops aga
 })
 test('no robot gets hurt by its own crew', () => { const { w, a, b, run } = stage(); b.team = a.team; dress(a, 'saws', 'popcorn'); b.x = a.x + 60; run(90, { a: { ...R, fire: true } }); assert.equal(b.hp, BODY.hp); assert.ok(w) })
 test('a needle shows its line before it fires', () => { const { a, run } = stage(); a.gun = 'needle'; a.ammo = 5; const seen = run(60, { a: { ...R, fire: true } }), wind = seen.findIndex((e) => e.k === 'wind'), fire = seen.findIndex((e) => e.k === 'fire'); assert.ok(wind >= 0 && fire > wind); assert.ok(GUNS.needle.wind >= 0.3); park({}, a, a.x) })
+test('two parts wait for you to slow down, then a breath longer, so nobody takes one by accident', () => {
+  const { w, a, b, run } = stage(); b.hp = 5; run(20, { a: { ...R, fire: true } }); const o = w.offers[0]; assert.ok(o)
+  run(60, { a: { mx: 1 } }); assert.ok(!o.set && a.parts.length === 0, 'still running'); run(40); assert.ok(o.set)
+})
+test('holding a Drumroll down holds you up but never launches you', () => { const { a, run } = stage(); a.gun = 'drumroll'; a.ammo = 200; let top = 0; run(400, (i) => { top = Math.min(top, a.y); return { a: { ax: 0, ay: 1, fire: true, up: i < 4 } } }); assert.ok(top > -1400, `rose to ${top}`) })
+test('a plate set on somebody beside cover never throws them through it', () => {
+  for (let i = 0; i < 40; i++) { const { w, a, b, run } = stage(); const m = heap(w.map), s = m.solids.find((q) => q.look !== 'slab' && q.y > -300 && q.x > 300); b.x = s.x - 19 - i * 0.6; b.y = s.y + s.h - 26; a.x = b.x - 58; a.y = b.y; const x = b.x; run(2, { a: { ax: 1, ay: 0, plate: true } }); assert.ok(Math.abs(b.x - x) < 90, `moved ${b.x - x}`) }
+})
+test('losing a part never leaves less than nothing', () => { const { w, a } = stage(); a.dashes = 0; a.plates = 0; for (const p of ['mason', 'coil', 'bore', 'crank', 'tank', 'ram', 'saws', 'bird']) { bolt(w, a, p); a.dashes = a.plates = 0 } assert.ok(a.plates >= 0 && a.dashes >= 0) })

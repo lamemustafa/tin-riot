@@ -34,7 +34,9 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
     if (b) { const n = b === dash ? 'dash' : b === plate ? 'plate' : 'take'; held[n] = e.pointerId; pressed[n] = true; b.classList.add('pressed'); return }
     const w = root.clientWidth, h = root.clientHeight, [x, y] = at(e), s = (own.lefty ? x > w * 0.53 : x < w * 0.47) ? move : aim
     if (s.id !== null) return
-    s.id = e.pointerId; s.x = clamp(x, 58, w - 58); s.y = clamp(y, 58, h - 58); s.dx = x - s.x; s.dy = y - s.y
+    s.id = e.pointerId; s.x = x; s.y = y; s.dx = s.dy = 0
+    // Close to an edge the thumb runs out of glass, so there a short push counts as a long one.
+    s.gain = [x, w - x, y, h - y].map((room) => clamp(REACH * 1.1 / Math.max(14, room - 6), 1, 3))
     const now = e.timeStamp // when the thumb landed, not when a busy phone got round to it
     if (s === move) { if (now - left < 240) wish = 0.13; left = 0 } // two quick taps with the running thumb dash
     s.t = now; s.far = 0; place(s)
@@ -45,9 +47,9 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
     if (drag?.id === e.pointerId) { const w = root.clientWidth, h = root.clientHeight, s = drag.b.offsetWidth; own[drag.n] = [Math.round(clamp(drag.from[0] + (own.lefty ? x - drag.x : drag.x - x), 4, w - s - 8)), Math.round(clamp(drag.from[1] + drag.y - y, 4, h - s - 8))]; return layout() }
     if (e.pointerType === 'mouse') { mouse.x = x; mouse.y = y; if (on) mouse.on = true; return }
     for (const s of [move, aim]) if (s.id === e.pointerId) {
-      s.dx = x - s.x; s.dy = y - s.y
+      const reach = () => { s.dx = x - s.x; s.dy = y - s.y; s.dx *= s.gain[s.dx < 0 ? 0 : 1]; s.dy *= s.gain[s.dy < 0 ? 2 : 3] }; reach()
       const n = Math.hypot(s.dx, s.dy), most = REACH * (s === move ? 1.15 : 1.35); s.far = Math.max(s.far, n)
-      if (n > most) { const k = (n - most) / n; s.x += s.dx * k; s.y += s.dy * k; s.dx = x - s.x; s.dy = y - s.y } // the ring trails the thumb, so turning back answers at once
+      if (n > most) { const k = (n - most) / n; s.x += (x - s.x) * k; s.y += (y - s.y) * k; reach() } // the ring trails the thumb, so turning back answers at once
       place(s)
     }
   })
@@ -55,7 +57,7 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
     if (drag?.id === e.pointerId) { drag.b.classList.remove('pressed'); drag = null; keep(); return }
     if (e.pointerType === 'mouse') { if (e.button === 0) mouse.fire = false; if (e.button === 2) held.plate = 0; return }
     if (aim.id === e.pointerId) { if (aim.far < 12 && e.timeStamp - aim.t < 230) tap = 0.2; drop(aim) }
-    if (move.id === e.pointerId) { const now = e.timeStamp; left = move.far < 14 && now - move.t < 200 ? now : 0; drop(move); up = false }
+    if (move.id === e.pointerId) { const now = e.timeStamp; left = move.far < 9 && now - move.t < 200 ? now : 0; drop(move); up = false }
     for (const [n, b] of Object.entries(names)) if (held[n] === e.pointerId) { held[n] = 0; b.classList.remove('pressed') }
   }
   addEventListener('pointerup', lift)

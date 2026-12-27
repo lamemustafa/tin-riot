@@ -85,7 +85,7 @@ export const LOOKS = [
     poly(g, [[-20, -13], [-13, -19], [20, -19], [20, 15], [-20, 15]], c); under(g, 5, -16, 14, 30); line(g, -14, 12, 14, -14, shade(c, -0.18), 2.6); line(g, -14, -10, 14, 12, shade(c, -0.18), 2.6); gloss(g, -16, -10, 4, 18)
   }, face: [0, -3, 27] },
 ]
-// A dark slot with two eyes that look where the gun points. mood: 0 open, 1 blink, 2 hurt, 3 cross, 4 happy
+// A dark slot with two eyes that look where the gun points. mood: 0 open, 1 blink, 2 hurt, 3 cross, 4 happy, 5 scared
 export function face(g, look, lx, ly, mood) {
   const [x, y, w] = LOOKS[look].face, h = 13, one = look === 1 && mood === 3
   box(g, x - w / 2, y - h / 2, w, h, 6, '#2a2140', 0)
@@ -94,6 +94,7 @@ export function face(g, look, lx, ly, mood) {
     if (mood === 1 || one && s < 0) line(g, ex - 3.4, ey, ex + 3.4, ey, '#fff', 2.4)
     else if (mood === 2) { line(g, ex - 3, ey - 3, ex + 3, ey + 3, '#fff', 2.4); line(g, ex + 3, ey - 3, ex - 3, ey + 3, '#fff', 2.4) }
     else if (mood === 4) stroke(g, (p) => p.arc(ex, ey + 2, 3.6, Math.PI, 0), '#fff', 2.6)
+    else if (mood === 5) { disc(g, ex, ey - 1, 5.6, '#fff', 0); disc(g, ex + lx, ey + 1.6, 1.6, INK, 0) }
     else { disc(g, ex, ey, 4.5, '#fff', 0); disc(g, ex + lx * 1.8, ey + ly * 1.8, 2.3, INK, 0); if (mood === 3) line(g, ex - s * -5, ey - 6.4, ex + s * -4.500, ey - 3.4, '#2a2140', 4) }
   }
 }
@@ -136,11 +137,12 @@ export const PART_ART = {
   vent: (g) => { box(g, -8, -13, 16, 11, 2, DARK, 2.4); poly(g, [[-8, -1], [8, -1], [3, 13], [0, 6], [-3, 13]], '#ff7a1f', 2.4); poly(g, [[-4, 0], [4, 0], [0, 6]], '#ffe95c', 0) },
   fuse: (g) => { disc(g, -2, 4, 9, '#3a3560', 2.8); disc(g, -5, 1, 2.4, '#9a94c8', 0); pipe(g, (p) => { p.moveTo(3, -4); p.quadraticCurveTo(6, -11, 10, -9) }, '#e8a552', 2); poly(g, [[10, -15], [12, -10], [16, -9], [12, -7], [10, -3], [8, -7], [5, -9], [9, -10]], '#ffe95c', 1.6) },
 }
+export const CREWS = [{ name: 'Red', color: '#ff5a4d', mark: 'square' }, { name: 'Blue', color: '#4aa3ff', mark: 'disc' }, { name: 'Green', color: '#3ddc84', mark: 'peak' }]
 export const PART_TONE = { gun: '#ff8a3c', body: '#48c9ff' }
 
 // ---- things lying about ----
 export const THING_ART = {
-  crate: (g) => { box(g, -22, -20, 44, 40, 5, '#e8a552'); box(g, -18, -16, 36, 32, 3, '#c98238', 0); line(g, -15, 13, 15, -13, '#e8a552', 6); line(g, -15, -13, 15, 13, '#e8a552', 6); for (const [x, y] of [[-18, -16], [18, -16], [-18, 16], [18, 16]]) disc(g, x, y, 2.2, '#fff3b8', 0); disc(g, 0, 0, 9, BRASS, 2.8); line(g, -4, 0, 4, 0, INK, 2.6); line(g, 0, -4, 0, 4, INK, 2.6) },
+  crate: (g) => { box(g, -22, -20, 44, 40, 5, '#ffc93c'); box(g, -18, -16, 36, 32, 3, '#c98238', 0); line(g, -15, 13, 15, -13, '#e8a552', 6); line(g, -15, -13, 15, 13, '#e8a552', 6); for (const [x, y] of [[-18, -16], [18, -16], [-18, 16], [18, 16]]) disc(g, x, y, 2.2, '#fff3b8', 0); disc(g, 0, 0, 9, BRASS, 2.8); line(g, -4, 0, 4, 0, INK, 2.6); line(g, 0, -4, 0, 4, INK, 2.6) },
   oil: (g) => { box(g, -11, -12, 22, 26, 4, '#3f7dff'); box(g, -5, -17, 10, 6, 2, '#dfe4f2', 2.4); disc(g, 0, 1, 7.500, '#fff', 0); g.beginPath(); g.moveTo(0, -5); g.quadraticCurveTo(5.4, 1.500, 3.600, 4); g.arc(0, 2.600, 3.8, 0.4, 2.75); g.quadraticCurveTo(-5.4, 1.5, 0, -5); g.fillStyle = '#ff9a1f'; g.fill() },
   chute: (g) => { g.beginPath(); g.moveTo(-30, 0); g.bezierCurveTo(-28, -34, 28, -34, 30, 0); g.quadraticCurveTo(20, -8, 10, 0); g.quadraticCurveTo(0, -8, -10, 0); g.quadraticCurveTo(-20, -8, -30, 0); g.closePath(); shape(g, '#fff'); g.beginPath(); g.moveTo(-10, 0); g.bezierCurveTo(-9, -30, 9, -30, 10, 0); g.quadraticCurveTo(0, -8, -10, 0); shape(g, RED, 2); for (const x of [-29, -10, 10, 29]) line(g, x, 0, 0, 34, INK, 1.8) },
   boot: (g) => { box(g, -6, -5, 13, 9, 4, '#4b4f78', 2.6) },

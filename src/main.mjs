@@ -24,7 +24,7 @@ const input = createInput($('pad'), { at: stage.at, own: saved, keep: () => save
 const hud = createHud(hudBox, input)
 
 // mode: home (bots fight behind the menu), match, over
-let mode = 'home', match, tally, coach = null, kind = 'riot', day = null, paused = false, spare = 0, last = 0, freeze = 0, slow = 0, slowTo = 1, ending = 0, result = null, typing = 0, hush = 0, watch = 'a', watchFor = 0, fit = true, hadOffer = 0
+let mode = 'home', match, tally, coach = null, kind = 'riot', day = null, paused = false, spare = 0, last = 0, freeze = 0, slow = 0, slowTo = 1, ending = 0, result = null, typing = 0, hush = 0, watch = 'a', watchFor = 0, fit = true, hadOffer = 0, mate = null
 const people = () => [{ name: saved.name || 'You', look: saved.look, color: coat() }]
 const seed = () => (Math.random() * 1e9) | 0
 
@@ -41,7 +41,7 @@ function home(quiet = false) {
 }
 function clearFor(on) {
   stage.light(on)
-  paused = false; spare = freeze = slow = ending = 0; hudBox.classList.toggle('on', on); stop.classList.toggle('on', on); input.active(on); coach = null; sound.thrust(0); sound.heat(0)
+  paused = false; spare = freeze = slow = ending = 0; hudBox.classList.toggle('on', on); stop.classList.toggle('on', on); input.arrange(false); input.active(on); coach = null; mate = null; sound.thrust(0); sound.heat(0)
 }
 // Starts any match: { world, me, tick, stop, solo, mine }
 function begin(next) {
@@ -61,15 +61,17 @@ function solo() {
 function pause() { if (mode !== 'match' || ending) return; paused = match.solo; stage.light(false); input.active(false); menu.pause(!match.solo); if (paused) { sound.thrust(0); sound.heat(0); sound.mood('menu') } }
 function resume() { paused = false; stage.light(true); menu.hide(); input.active(true); last = performance.now() }
 // The last screen, drawn again when a friend asks for another match or leaves
-function ended() { if (!match.solo) { result.wait = together.wait; result.note = together.wish } menu.over(result) }
+function ended() { if (!match.solo) { result.wait = together.wait; result.note = together.wish; result.stay = together.stay } menu.over(result) }
 function finish() {
-  mode = 'over'; const r = tally.result(match.world)
+  mode = 'over'; mate = null; const r = tally.result(match.world)
   if (match.solo) { Object.assign(r, record(saved, r, { daily: day })); r.daily = !!day }
   if (coach) saved.taught++
-  save(); stage.light(false); hudBox.classList.remove('on'); stop.classList.remove('on'); input.active(false); coach = null; ending = 0; sound.thrust(0); sound.heat(0)
+  save(); stage.light(false); hudBox.classList.remove('on'); stop.classList.remove('on'); input.arrange(false); input.active(false); coach = null; ending = 0; sound.thrust(0); sound.heat(0)
   watch = match.mine.lastBy && up(fighter(match.world, match.mine.lastBy)) ? match.mine.lastBy : null
   result = r; ended(); sound.mood('over'); sound.play(r.won ? 'won' : 'lost', { gain: 0.8 })
 }
+// Out, but my crew is not: stay and watch, because they can still win it for all of us.
+const crewOf = () => { const f = match.mine, w = match.world; return f && w.crews ? w.fighters.filter((q) => q.team === f.team && !q.out) : [] }
 const together = createTogether({
   room: (v) => { if (mode !== 'home') home(true); menu.room(v) }, begin, screen: () => menu.screen, playing: () => mode === 'match', end: () => home(true),
   note: (big, small) => { if (mode === 'match') hud.announce(big, small, '', 2, 4) }, refresh: () => { if (mode === 'over' && !match.solo) ended() },
@@ -107,16 +109,19 @@ const buzz = (v) => { if (saved.buzz && input.mode === 'touch') navigator.vibrat
 function heard(list) {
   const w = match.world, me = match.me
   scene.after(w, list); sound.events(w, list, me, scene.cam)
+  if (mode === 'over' && !match.solo && list.some((e) => e.k === 'over' || e.k === 'beat' && !e.back)) ended()
   if (mode !== 'match') return
   hud.events(w, list); tally.events(w, list)
   for (const e of list) {
     if (e.k === 'beat' && e.by === me && e.id !== me) { if (match.solo) freeze = 0.075; buzz([18, 40, 26]) }
-    if (e.k === 'beat' && e.id === me) { buzz(60); if (match.solo) { slow = 0.5; slowTo = 0.35 } if (!e.back && !ending && w.phase !== 'over') { ending = match.solo ? 1.5 : 1.2; input.active(false); stop.classList.remove('on') } }
+    if (e.k === 'beat' && e.id === me) { buzz(60); if (match.solo) { slow = 0.5; slowTo = 0.35 } if (!e.back && !ending && w.phase !== 'over') { input.active(false); if (crewOf().length) { mate = crewOf()[0].id; hud.announce('Your crew fights on', 'If they win, you win', '', 2.2, 4) } else { ending = match.solo ? 1.5 : 1.2; stop.classList.remove('on') } } }
     if (e.k === 'hit' && e.by === me && e.id !== me && e.n >= 40 && match.solo) freeze = Math.max(freeze, 0.04)
     if (e.k === 'hit' && e.id === me) buzz(e.n > 25 ? 28 : 10)
     if (e.k === 'bolt' && e.id === me) buzz(16)
-    if (e.k === 'over' && !ending) { const won = fighter(w, me) && !fighter(w, me).out; ending = 2.1; slow = 1; slowTo = 0.3; hud.announce(won ? (w.crews ? 'Your crew stands!' : 'Last one standing!') : 'Over!', '', 'gold', 2, 9); input.active(false); stop.classList.remove('on') }
+    if (e.k === 'spare' && e.id === me) { buzz([20, 50, 20, 50, 40]); sound.play('spare') }
+    if (e.k === 'over' && !ending) { const won = w.crews ? crewOf().length > 0 : fighter(w, me) && !fighter(w, me).out; ending = 2.1; slow = 1; slowTo = 0.3; hud.announce(won ? (w.crews ? 'Your crew stands!' : 'Last one standing!') : 'Over!', '', 'gold', 2, 9); input.active(false); stop.classList.remove('on') }
   }
+  if (mate && !ending && w.phase !== 'over') { const crew = crewOf(); if (!crew.length) { ending = 1.4; stop.classList.remove('on') } else if (!crew.find((q) => q.id === mate)) mate = crew[0].id }
   const offer = w.offers.find((o) => o.to === me && o.set); if (offer && offer.id !== hadOffer) { hadOffer = offer.id; sound.play('offer') }
 }
 // If pictures come too slowly, draw fewer dots. If that does not help, the phone is limiting us, so put them back.
@@ -134,7 +139,7 @@ function frame(now) {
   advance(Math.min(0.1, ms / 1000))
   if (!paused && mode === 'match') steady(ms)
 }
-const eye = () => mode === 'home' ? watch : mode === 'over' ? watch : match.me
+const eye = () => mode === 'home' ? watch : mode === 'over' ? watch : mate || match.me
 function advance(real, unseen = false) {
   const w = match.world, sizing = fit; fit = false
   if (paused) { scene.draw(w, spare / STEP, 0, { watch: match.me, fit: sizing }); return }

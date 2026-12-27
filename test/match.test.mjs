@@ -19,8 +19,10 @@ test('every match ends with one robot standing, every place is given once, and n
   }
 })
 test('three crews of three; one crew is left', () => { const w = play(31, 5, true); assert.equal(w.fighters.length, 9); assert.ok(new Set(w.fighters.filter((f) => !f.out).map((f) => f.team)).size <= 1) })
-test('beaten robots come back until the fourth siren, and not after', () => {
-  let late = 0, early = 0; play(41, 6, false, (w) => { for (const e of w.events) if (e.k === 'beat') { if (w.surge >= RULES.rebuilt) { late++; assert.equal(e.back, false) } else { early++; assert.equal(e.back, true) } } }); assert.ok(early > 0 && late > 0)
+test('beaten robots come back until the fourth siren; after that only once, with a spare they earned', () => {
+  let late = 0, early = 0; const spent = new Map(), earned = new Set()
+  play(41, 6, false, (w) => { for (const e of w.events) { if (e.k === 'spare') { assert.ok(!earned.has(e.id)); earned.add(e.id); assert.ok(w.fighters.find((f) => f.id === e.id).kos >= RULES.spare) } if (e.k === 'beat') { if (w.surge >= RULES.rebuilt) { late++; assert.equal(e.back, e.spent); if (e.spent) { assert.ok(earned.has(e.id) && !spent.has(e.id)); spent.set(e.id, 1) } } else { early++; assert.equal(e.back, true) } } } })
+  assert.ok(early > 0 && late > 0 && spent.size > 0)
 })
 test('the melt covers one storey a surge, leaves the next dry, and in the end takes everything', () => {
   for (let n = 1; n <= RULES.surges.length; n++) { assert.ok(meltAfter(n) < floorY(n - 1)); assert.ok(meltAfter(n) > floorY(n) + 40) }

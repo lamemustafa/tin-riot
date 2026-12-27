@@ -16,7 +16,7 @@ export function createWorld({ seed = 1, map = seed, players, count = RULES.count
   players.forEach((p, i) => {
     world.fighters.push({
       id: p.id, name: p.name, team: p.team ?? i, bot: p.bot || null, look: p.look ?? i, color: p.color || null,
-      parts: [], kit: '', out: false, place: 0, kos: 0, falls: 0, streak: 0, dealt: 0, taken: 0, fired: 0, landed: 0, dips: 0, dodges: 0, nemesis: null, lastBy: null, lastAt: -999,
+      parts: [], kit: '', out: false, place: 0, kos: 0, falls: 0, streak: 0, dealt: 0, taken: 0, fired: 0, landed: 0, dips: 0, dodges: 0, spare: 0, earned: false, nemesis: null, lastBy: null, lastAt: -999,
       ...body(order[i % order.length]),
     })
   })
@@ -60,7 +60,7 @@ export function step(world, inputs = {}, dt = STEP) {
   flood(world, map, dt)
   for (const f of world.fighters) {
     if (f.out) continue
-    if (f.dead > 0) { f.dead -= dt; if (f.dead <= 0) respawn(world, f, map); continue }
+    if (f.dead > 0) { f.dead -= dt; if (!f.spot && f.dead <= BODY.land) spot(world, f, map); if (f.dead <= 0) respawn(world, f, map); continue }
     act(world, f, inputs[f.id] || {}, map, dt)
   }
   moveShots(world, map, dt)
@@ -73,7 +73,11 @@ export function step(world, inputs = {}, dt = STEP) {
 }
 function finish(world) {
   world.phase = 'over'
-  const alive = world.fighters.filter((f) => !f.out)
+  let alive = world.fighters.filter((f) => !f.out)
+  if (!alive.length) { // the last two fell in the same step: whoever beat more stands
+    const last = world.fighters.filter((f) => f.place <= 2).sort((a, b) => b.kos - a.kos || b.dealt - a.dealt)
+    last.forEach((f, i) => { f.place = i + 1 }); last[0].out = false; last[0].dead = 0; last[0].hp = 1; alive = [last[0]]
+  }
   for (const f of alive) f.place = 1
   say(world, 'over', { team: alive[0]?.team ?? null, id: alive.length === 1 ? alive[0].id : null })
 }
@@ -132,7 +136,7 @@ export function act(world, f, input, map, dt) {
   if (f.plates < k.plates && (f.plateWait -= dt) <= 0) { f.plates++; f.plateWait = PLATE.wait; say(world, 'ready', { id: f.id }) }
 
   if (f.y + BODY.h > world.melt + 6 && f.dip <= 0) {
-    f.dip = MELT.again; f.vy = -MELT.throw; f.ground = false; f.fuel = 1; f.dash = 0; f.dips++; f.safe = 0
+    f.dip = MELT.again; f.vy = -MELT.throw; f.ground = false; f.coyote = f.early = 0; f.rising = false; f.fuel = 1; f.dash = 0; f.dips++; f.safe = 0
     say(world, 'dip', { id: f.id, x: f.x, y: world.melt })
     damage(world, f, null, k.n.wax ? 7 : MELT.damage, 0, 0, 'melt', true)
     if (!up(f)) return
@@ -162,7 +166,7 @@ function plate(world, f, map, k) {
   const mine = world.plates.filter((q) => q.by === f.id && q.hp > 0); if (mine.length > k.plates + 1) mine[0].hp = 0
   if (!f.ground) { f.y = Math.min(f.y, y - BODY.h); f.vy = Math.min(f.vy, 0) }
   say(world, 'plate', { id: f.id, x: x + w / 2, y: y + h / 2, wall: h > w })
-  for (const e of world.fighters) if (up(e) && foes(e, f) && e.x + BODY.w > x && e.x - BODY.w < x + w && e.y + BODY.h > y && e.y - BODY.h < y + h) { const d = Math.sign(e.x - f.x) || f.face; damage(world, e, f, 12, h > w ? d * 520 : 0, h > w ? -160 : 300, 'plate'); if (h > w) e.x = d > 0 ? x + w + BODY.w + 1 : x - BODY.w - 1 }
+  for (const e of world.fighters) if (up(e) && foes(e, f) && e.x + BODY.w > x && e.x - BODY.w < x + w && e.y + BODY.h > y && e.y - BODY.h < y + h) { const d = Math.sign(e.x - f.x) || f.face; damage(world, e, f, 12, h > w ? d * 520 : 0, h > w ? -160 : 300, 'plate'); if (h > w) { const nx = d > 0 ? x + w + BODY.w + 1 : x - BODY.w - 1; if (!map.between(nx - 18, e.y - 25, nx + 18, e.y + 25).some((b) => nx + BODY.w > b.x && nx - BODY.w < b.x + b.w && e.y + 25 > b.y && e.y - 25 < b.y + b.h)) e.x = nx } }
 }
 function unplate(world, p) { say(world, 'unplate', { x: p.x + p.w / 2, y: p.y + p.h / 2, wall: p.h > p.w, worn: p.age > PLATE.life }) }
 
@@ -187,6 +191,7 @@ function fire(world, f, input, map, k) {
   const down = s > 0.5 && !(f.ground && k.kick < 200), soft = f.ground && !down ? 0.3 : 1
   f.vx -= c * k.kick * soft
   if (down) { const lift = k.lift || k.kick; f.vy = f.vy > 0 && k.kick > 150 ? f.vy * 0.25 - s * lift : f.vy - s * (k.spin ? 122 : lift); if (k.kick > 150) f.ground = false } else f.vy -= s * k.kick * soft
+  if (down && k.spin) f.vy = Math.max(f.vy, -240) // a stream of recoil holds you up; it does not launch you
   say(world, 'fire', { id: f.id, gun: f.gun, x, y, a: aim, n: k.barrels })
   if (f.ammo !== Infinity && --f.ammo <= 0) { say(world, 'empty', { id: f.id, gun: f.gun }); f.gun = 'tapper'; f.ammo = Infinity; f.cool = 0.25 }
 }
@@ -323,13 +328,15 @@ function beat(world, e, by, gun, px, py) {
   if (by) {
     revenge = by.nemesis === e.id; if (revenge) by.nemesis = null
     by.kos++; by.streak++; e.nemesis = by.id
+    if (by.kos >= RULES.spare && !by.earned && !by.out) { by.earned = true; by.spare = 1; say(world, 'spare', { id: by.id, x: by.x, y: by.y }) }
     if (up(by)) by.hp = Math.min(kit(by).hp, by.hp + BODY.mend)
-    world.offers.push({ id: world.nextId++, to: by.id, parts: choice(world, by, e), x: e.x, y: e.y, age: 0, set: false, ax: e.x, ay: e.y, lx: 0, rx: 0 })
+    world.offers.push({ id: world.nextId++, to: by.id, parts: choice(world, by, e), x: e.x, y: e.y, age: 0, set: false, arm: CAN.arm, ax: e.x, ay: e.y, lx: 0, rx: 0 })
   }
   if (e.gun !== 'tapper' && e.ammo > 0) world.items.push({ id: world.nextId++, kind: 'gun', type: e.gun, ammo: e.ammo, x: e.x, y: e.y, vx: px * 0.2, vy: -260, life: 14 })
-  const back = rebuilding(world)
-  if (back) e.dead = BODY.respawn; else { e.out = true; e.dead = 1; e.place = left(world) + 1 }
-  say(world, 'beat', { id: e.id, by: by?.id ?? null, gun, revenge, streak: by?.streak || 0, ended: streak, back, left: left(world), x: e.x, y: e.y, px, py })
+  const back = rebuilding(world) || e.spare > 0, spent = back && !rebuilding(world)
+  if (spent) e.spare = 0
+  if (back) { e.dead = BODY.respawn; e.spot = null } else { e.out = true; e.dead = 1; e.place = left(world) + 1 }
+  say(world, 'beat', { id: e.id, by: by?.id ?? null, gun, revenge, streak: by?.streak || 0, ended: streak, back, spent, left: left(world), x: e.x, y: e.y, px, py })
 }
 
 // ---- parts ----
@@ -348,10 +355,11 @@ export function bolt(world, f, part, x = f.x, y = f.y) {
   if (f.parts.length > CAN.slots) say(world, 'shed', { id: f.id, part: f.parts.shift(), x: f.x, y: f.y })
   wear(f)
   const now = kit(f)
-  f.hp = Math.min(now.hp, f.hp + (part === 'boiler' ? 50 : 0)); f.dashes += now.dashes - was.dashes; f.plates += now.plates - was.plates
+  f.hp = Math.min(now.hp, f.hp + (part === 'boiler' ? 50 : 0)); f.dashes = Math.max(0, f.dashes + now.dashes - was.dashes); f.plates = Math.max(0, f.plates + now.plates - was.plates)
   say(world, 'bolt', { id: f.id, part, n: now.n[part], x, y })
 }
-// Two parts hang beside whoever won them. They wait for your feet: step left or step right.
+// Two parts hang beside whoever won them. They float along until you slow down, settle, and arm a moment later.
+// Then they wait for your feet: step left or step right.
 const SIDE = 88
 function offer(world, map, dt) {
   const busy = new Set()
@@ -365,9 +373,10 @@ function offer(world, map, dt) {
     if (!o.set) {
       const reach = (d) => { const h = ray(map, f.x, f.y, d * SIDE, 0, 15); return d * Math.max(44, SIDE * (h ? h.t : 1)) }
       o.ax = f.x; o.ay = f.y; o.lx = reach(-1); o.rx = reach(1)
-      if (o.age > 0.28 && (f.ground || o.age > 3)) o.set = true
+      if (o.age > 0.35 && (f.ground && Math.abs(f.vx) < 150 || o.age > 2.6)) { o.set = true; o.arm = CAN.arm }
       return true
     }
+    if ((o.arm = Math.max(0, o.arm - dt)) > 0) return true
     const l = Math.abs(f.x - o.ax - o.lx) < BODY.w + 17 && Math.abs(f.y - o.ay) < 56, r = Math.abs(f.x - o.ax - o.rx) < BODY.w + 17 && Math.abs(f.y - o.ay) < 56
     if (!l && !r && o.age < CAN.choose) return true
     const n = l && r ? (Math.abs(f.x - o.ax - o.lx) < Math.abs(f.x - o.ax - o.rx) ? 0 : 1) : l ? 0 : r ? 1 : f.x < o.ax ? 0 : 1
@@ -424,18 +433,24 @@ function fall(o, map, dt, r, chute) {
 }
 const land = (o) => { if (o.vy > 200 && !o.chute) { o.vy *= -0.3; o.vx *= 0.5 } else { o.vy = 0; o.vx = 0; o.still = true; o.chute = false } }
 
-function respawn(world, f, map) {
+// The next body's place is picked a moment early, so the eye can travel there first.
+function spot(world, f, map) {
   let best = null, score = -1e9
   const low = Math.min(RULES.tiers - 1, world.surge + (world.rising > 0 ? 1 : 0))
   for (const n of map.nav.nodes) {
     if (n.tier < low || n.tier > low + 2) continue
     let near = 1500
     for (const e of world.fighters) if (e !== f && up(e) && foes(e, f)) near = Math.min(near, Math.hypot(e.x - n.x, e.y - n.y) + (clear(map, e.x, e.y, n.x, n.y) ? 0 : 200))
-    const s = -Math.abs(near - 620) + random(world) * 140
+    const s = -Math.abs(Math.min(near, 1100) - 820) * (near < 820 ? 1.6 : 1) + random(world) * 140
     if (s > score) { score = s; best = n }
   }
+  f.spot = [best.x, best.y]; f.x = best.x; f.y = best.y; f.vx = f.vy = 0
+  say(world, 'drop', { id: f.id, x: f.x, y: f.y })
+}
+function respawn(world, f, map) {
+  if (!f.spot) spot(world, f, map)
   const gun = FOUND_GUNS[Math.floor(random(world) * FOUND_GUNS.length)]
-  Object.assign(f, body([best.x, best.y]), { gun, ammo: Math.ceil(GUNS[gun].ammo * 0.6) }) // rebuilt robots land armed
+  Object.assign(f, body(f.spot), { gun, ammo: Math.ceil(GUNS[gun].ammo * 0.6) }) // rebuilt robots land armed
   const k = kit(f); f.hp = k.hp; f.dashes = k.dashes; f.plates = k.plates
   say(world, 'spawn', { id: f.id, x: f.x, y: f.y })
   // Whoever is behind comes back with something new, so a bad start is not a lost match.

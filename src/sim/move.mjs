@@ -51,15 +51,18 @@ export function move(f, input, map, near, dt) {
   f.x += f.vx * dt
   for (const b of solids) if (over(f, b)) {
     const lip = f.y + BODY.h - b.y
-    if (lip > 0 && lip <= BODY.step && f.vy >= -60 && f.dash <= 0) { f.y -= lip + 0.01; continue }
-    f.x = f.vx > 0 || (f.vx === 0 && f.x < b.x + b.w / 2) ? b.x - BODY.w : b.x + b.w + BODY.w
+    if (lip > 0 && lip <= BODY.step && f.vy >= -60 && f.dash <= 0 && !solids.some((q) => q !== b && over({ x: f.x, y: f.y - lip - 0.01 }, q))) { f.y -= lip + 0.01; continue }
+    const l = f.x + BODY.w - b.x, r = b.x + b.w - f.x + BODY.w, far = Math.abs(f.vx * dt) + 1
+    f.x = (f.vx > 0 && l <= far) || (!(f.vx < 0 && r <= far) && l < r) ? b.x - BODY.w : b.x + b.w + BODY.w
     f.vx = 0
   }
   const foot = f.y + BODY.h, fell = f.vy, was = f.ground
   f.y += f.vy * dt
   f.ground = false; f.on = null
   for (const b of solids) if (over(f, b)) {
-    if (fell >= 0) { f.y = b.y - BODY.h; f.ground = true }
+    const deep = f.y + BODY.h - b.y
+    if (fell >= 0 ? deep <= fell * dt + 20 || deep < b.y + b.h - f.y + BODY.h : false) { f.y = b.y - BODY.h; f.ground = true }
+    else if (b.y + b.h - f.y + BODY.h > Math.abs(fell * dt) + 2) continue // already deep inside: x sorts it out
     else {
       // A head that only clips a corner slides round it instead of stopping dead.
       const left = f.x + BODY.w - b.x, right = b.x + b.w - (f.x - BODY.w)
@@ -77,5 +80,6 @@ export function move(f, input, map, near, dt) {
     }
   if (f.x < map.left + BODY.w) { f.x = map.left + BODY.w; f.vx = Math.max(0, f.vx) }
   if (f.x > map.right - BODY.w) { f.x = map.right - BODY.w; f.vx = Math.min(0, f.vx) }
+  if (f.y < map.top) { f.y = map.top; f.vy = Math.max(0, f.vy) }
   if (f.ground && !was && fell > 300) { f.did |= 8; f.fell = fell }
 }

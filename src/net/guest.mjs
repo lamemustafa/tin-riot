@@ -3,12 +3,12 @@ import { STEP, BODY } from '../sim/config.mjs'
 import { heap, ray } from '../sim/heap.mjs'
 import { sweepBox } from '../sim/math.mjs'
 import { packThumbs, readPicture, round, kindOf, PICTURE } from './wire.mjs'
-const MINE = new Set(['dash', 'jump', 'pad', 'land', 'fire', 'tweet', 'wind', 'empty', 'ready', 'plate']) // things my own phone already showed me
+const MINE = new Set(['dash', 'jump', 'pad', 'land', 'fire', 'tweet', 'wind', 'empty', 'ready', 'plate', 'dip']) // things my own phone already showed me
 const QUICK = new Set(['tapper', 'stitcher', 'splitter', 'needle', 'drumroll', 'bird']) // shots I see leave my gun at once, before the host answers
 const lerp = (a, b, t) => a + (b - a) * t, arc = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t
 
 // The friend's phone. My own robot answers at once; everyone else is shown a moment late, so they always move smoothly.
-export function createGuest({ players, seed, crews, me = 'b' }, link) {
+export function createGuest({ players, seed, crews, me = 'b', n = 0 }, link) {
   const world = createWorld({ players, seed, crews }), ids = players.map((p) => p.id), map = heap(world.map), team = new Map(players.map((p) => [p.id, p.team]))
   world.items = []; world.crates = []
   let pictures = [], newest = null, fresh = false, clock = 0, late = 3, sinceNews = 0, seq = 0, pending = [], pred = null, ox = 0, oy = 0, ghosts = [], waiting = [], heardTo = 0, mine = [], ghostId = 70000, stopped = false
@@ -17,6 +17,7 @@ export function createGuest({ players, seed, crews, me = 'b' }, link) {
   function receive(buffer) {
     if (stopped || kindOf(buffer) !== PICTURE) return
     let s; try { s = readPicture(buffer, ids) } catch { return }
+    if (s.n !== n) return
     if (newest && s.tick <= newest.tick && s.phase !== 'over') return
     for (const [tick, list] of s.batches) if (tick > heardTo) { heardTo = tick; waiting.push([tick, list]) }
     if (newest && s.tick === newest.tick) return
@@ -81,7 +82,7 @@ export function createGuest({ players, seed, crews, me = 'b' }, link) {
     // My robot, now rather than a moment ago
     const body = fighter(world, me), now = newest.fighters.find((p) => p.id === me)
     if (now.dead > 0 || now.out || !pred) Object.assign(body, now)
-    else Object.assign(body, now, pred, { x: pred.x + ox, y: pred.y + oy, hp: now.hp, parts: now.parts, kit: now.kit, kos: now.kos, falls: now.falls, streak: now.streak, place: now.place, dips: now.dips, dodges: now.dodges, dealt: now.dealt, lastBy: now.lastBy, nemesis: now.nemesis, out: now.out })
+    else Object.assign(body, now, pred, { x: pred.x + ox, y: pred.y + oy, hp: now.hp, parts: now.parts, kit: now.kit, kos: now.kos, falls: now.falls, streak: now.streak, place: now.place, dips: now.dips, dodges: now.dodges, dealt: now.dealt, lastBy: now.lastBy, nemesis: now.nemesis, out: now.out, spare: now.spare, earned: now.earned })
   }
   return {
     world, me, solo: false, receive, get mine() { return fighter(world, me) }, get silent() { return sinceNews }, get late() { return late }, get unanswered() { return pending.length }, get offset() { return Math.hypot(ox, oy) },
@@ -89,7 +90,7 @@ export function createGuest({ players, seed, crews, me = 'b' }, link) {
       sinceNews++; world.events = []
       const input = round(raw || {})
       seq++; pending.push({ seq, input }); if (pending.length > 90) pending.shift()
-      link.send(packThumbs(newest ? newest.tick : 0, pending.slice(-12)))
+      link.send(packThumbs(heardTo, pending.slice(-12), n))
       if (!newest) return world.events
       const target = newest.tick + sinceNews - late; clock++; const off = target - clock
       if (Math.abs(off) > 20) clock = target; else clock += off * .06
