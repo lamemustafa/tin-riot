@@ -10,7 +10,7 @@
     "dev": "node tools/dev.mjs",
     "build": "node tools/build.mjs",
     "check": "node tools/build.mjs --check",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test --test-force-exit test/*.test.mjs",
     "verify": "npm run check && npm test"
   },
   "devDependencies": {

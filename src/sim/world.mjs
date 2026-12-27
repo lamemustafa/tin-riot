@@ -90,7 +90,7 @@ function flood(world, map, dt) {
   } else if (n < RULES.surges.length && world.time >= RULES.surges[n]) {
     world.surge++; world.rising = RULES.rise + RULES.siren
     say(world, 'siren', { n: world.surge, last: world.surge === RULES.surges.length })
-    if (world.surge === RULES.rebuilt) say(world, 'last')
+    if (world.surge === RULES.rebuilt) { say(world, 'last'); for (const f of world.fighters) f.hp = f.dead > 0 ? f.hp : kit(f).hp } // the last body starts whole
   } else if (world.time > RULES.last && n >= RULES.surges.length) {
     if (world.time - dt <= RULES.last) say(world, 'creep')
     world.melt -= RULES.creep * dt
@@ -334,7 +334,7 @@ function beat(world, e, by, gun, px, py) {
 
 // ---- parts ----
 export const wear = (f) => { f.kit = [...f.parts].sort().join() }
-const room = (f, p) => f.parts.filter((q) => q === p).length < PARTS[p].max
+export const room = (f, p) => f.parts.filter((q) => q === p).length < PARTS[p].max
 function choice(world, f, from) {
   const can = PART_IDS.filter((p) => room(f, p) && !(p === 'wax' && world.surge > 6)), worn = (from?.parts || []).filter((p) => can.includes(p))
   const a = worn.length ? worn[Math.floor(random(world) * worn.length)] : can[Math.floor(random(world) * can.length)]
@@ -380,6 +380,7 @@ function offer(world, map, dt) {
 export const wants = (f, item) => f.gun === 'tapper' || f.gun === item.type || f.ammo <= GUNS[f.gun].ammo * 0.2
 export const nearGun = (world, f) => world.items.find((i) => i.kind === 'gun' && !wants(f, i) && Math.abs(i.x - f.x) < 48 && Math.abs(i.y - f.y) < 52)
 function pick(world, f, input) {
+  for (const c of world.crates) if (c.hp > 0 && Math.abs(c.x - f.x) < 42 && Math.abs(c.y - f.y) < 46) c.hp = 0 // walk into a crate and it bursts open
   for (const i of world.items) {
     if (i.gone || Math.abs(i.x - f.x) > 40 || Math.abs(i.y - f.y) > 48 || (i.not === f.id && i.life > 7.4)) continue
     if (i.kind === 'oil') { const max = kit(f).hp; if (f.hp > max - 8) continue; f.hp = Math.min(max, f.hp + OIL) }

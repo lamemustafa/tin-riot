@@ -56,7 +56,7 @@ function begin(next) {
 function solo() {
   kind = saved.mode; day = kind === 'daily' ? today() : null
   const s = day ? daySeed(day) : seed(), crews = kind === 'crews'
-  begin(createLocal({ players: lineup(people(), { crews }), seed: s, heat: day ? 5 : saved.heat, crews }))
+  begin(createLocal({ players: lineup(people(), { crews }), seed: s, heat: day ? 5 : saved.taught ? saved.heat : 0, crews }))
 }
 function pause() { if (mode !== 'match' || ending) return; paused = match.solo; stage.light(false); input.active(false); menu.pause(!match.solo); if (paused) { sound.thrust(0); sound.heat(0); sound.mood('menu') } }
 function resume() { paused = false; stage.light(true); menu.hide(); input.active(true); last = performance.now() }

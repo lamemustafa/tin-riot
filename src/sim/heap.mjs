@@ -179,7 +179,7 @@ export function route(map, from, to, floor) {
   }
   if (cost[to.i] === Infinity) return null
   const way = []
-  for (let i = to.i; i !== from.i; i = back[i]) way.push({ x: nodes[i].x, y: nodes[i].y, via: via[i], thin: nodes[back[i]].thin })
+  for (let i = to.i; i !== from.i; i = back[i]) way.push({ x: nodes[i].x, y: nodes[i].y, via: via[i], thin: nodes[back[i]].thin, fx: nodes[back[i]].x })
   way.cost = cost[to.i]
   return way.reverse()
 }

@@ -1,7 +1,7 @@
 import { BODY, PARTS, RULES, kit } from './config.mjs'
 import { clear, floorY, heap, nearest, ray, route } from './heap.mjs'
 import { clamp, random, turn } from './math.mjs'
-import { foes, lead, up, wants } from './world.mjs'
+import { foes, lead, room, up, wants } from './world.mjs'
 
 // Ten rivals. They differ in what they want, so each one can be learned and punished.
 // range: how close they like it. brave: how long they stay when hurt. climb: how early they leave a storey.
@@ -19,13 +19,14 @@ export const RIVALS = {
 }
 export const RIVAL_IDS = Object.keys(RIVALS)
 
-// Heat 1 to 10. Only the hands and the eyes get better; nobody gets more health, speed or damage.
+// Heat 1 to 10, and 0 for somebody's very first match. Only the hands and the eyes get better; nobody gets more health, speed or damage.
 const COOL = { react: 0.62, miss: 0.62, settle: 1.6, hold: 0.42, pause: 1.25, dodge: 0.06, turn: 5.5, think: 0.42 }
 const MILD = { react: 0.4, miss: 0.38, settle: 1.1, hold: 0.6, pause: 0.8, dodge: 0.3, turn: 8.5, think: 0.32 }
-const HOT = { react: 0.2, miss: 0.17, settle: 0.7, hold: 0.95, pause: 0.4, dodge: 0.75, turn: 14, think: 0.22 }
+const HOT = { react: 0.2, miss: 0.2, settle: 0.75, hold: 0.9, pause: 0.45, dodge: 0.75, turn: 14, think: 0.22 }
 export function heatLevel(heat) {
   const t = (clamp(heat, 1, 10) - 1) / 9, a = t < 0.45 ? COOL : MILD, b = t < 0.45 ? MILD : HOT, k = t < 0.45 ? t / 0.45 : (t - 0.45) / 0.55
-  return Object.fromEntries(Object.keys(a).map((n) => [n, a[n] + (b[n] - a[n]) * k]))
+  const l = Object.fromEntries(Object.keys(a).map((n) => [n, a[n] + (b[n] - a[n]) * k]))
+  return heat < 1 ? { ...l, react: l.react * 1.35, miss: l.miss * 1.3, pause: l.pause * 1.35 } : l // the very first match
 }
 
 // What each bot is thinking. It stays outside the world, so it is never sent anywhere.
@@ -41,7 +42,7 @@ export const mind = (f, heat, seed) => ({
 
 export function think(world, minds, dt) {
   const out = {}
-  if (world.phase === 'over') return out
+  if (world.phase !== 'play') return out
   const hunted = new Map()
   for (const m of minds.values()) if (m.target) hunted.set(m.target, (hunted.get(m.target) || 0) + 1)
   for (const f of world.fighters) {
@@ -70,7 +71,7 @@ function decide(world, f, m, hunted, dt) {
   // ---- feet ----
   const want = clamp(k.reach * (0.3 + 0.42 * who.range), 130, 560), fight = sees && d < want * 1.25 && !m.urgent && !m.errand
   if (m.sideFor <= 0) { m.sideFor = 0.35 + random(m) * 0.8; m.side = random(m) < 0.5 ? -1 : 1; if (foe && d < want * 0.6) m.side = Math.sign(f.x - foe.x) || m.side; if (foe && d > want) m.side = Math.sign(foe.x - f.x) || m.side }
-  let tx = f.x, ty = f.y, via = null
+  let tx = f.x, ty = f.y
   if (fight) {
     tx = f.x + m.side * 130
     if (m.hopFor <= 0) { m.hop = random(m) < who.hop * 0.45 ? 0.16 + random(m) * 0.4 : 0; m.hopFor = 0.5 + random(m) * 0.9 }
@@ -84,7 +85,7 @@ function decide(world, f, m, hunted, dt) {
       if (n.via && n.y < f.y - 20) { // rise beside it first, then over
         const high = f.y <= n.via[1] + 6
         if (high) { tx = n.x; ty = n.y - 30 } else { tx = n.via[0]; ty = n.via[1] - 40; if (Math.abs(f.x - n.via[0]) > 42 && f.ground) ty = f.y }
-      } else { tx = n.x; ty = n.y; via = n }
+      } else { tx = n.x; ty = n.y; if (n.via && f.ground && n.y > f.y + 20 && !n.thin) tx = n.x + Math.sign(n.x - n.fx) * 60 }
       if (f.ground && n.y > f.y + 30 && n.thin && Math.abs(n.x - f.x) < 60) o.my = 1
     } else m.way = null
   } else if (m.goal) { tx = m.goal.x; ty = m.goal.y } else tx = f.x + m.side * 90
@@ -98,6 +99,7 @@ function decide(world, f, m, hunted, dt) {
 
   if (Math.abs(f.x - m.lx) + Math.abs(f.y - m.ly) < 46 * dt) m.stuck += dt; else m.stuck = Math.max(0, m.stuck - dt * 2)
   m.lx = f.x; m.ly = f.y
+  if (fight && m.stuck > 0.16 && f.ground) { m.stuck = 0; if (random(m) < 0.6) { m.hop = 0.3; m.hopFor = 0.7 } else { m.side *= -1; m.sideFor = 0.6 } }
   if (m.stuck > 0.5 && !fight) { m.stuck = 0; m.side = random(m) < 0.5 ? -1 : 1; m.sideFor = 0.5; m.way = null; m.think = 0.35; m.goal = { x: f.x + m.side * 150, y: f.y - 80 } }
 
   // ---- hands ----
@@ -110,7 +112,7 @@ function decide(world, f, m, hunted, dt) {
     const on = Math.abs(turn(m.aim, goal)) < 0.18
     if (m.seen > lv.react && m.hush <= 0 && on && d < k.reach * 0.98 && foe.safe <= 0.2) {
       o.fire = true; m.burst += dt
-      if (m.burst > lv.hold) { m.burst = 0; m.hush = lv.pause * (0.6 + random(m) * 0.8) }
+      if (m.burst > lv.hold) { m.burst = 0; m.hush = lv.pause * (0.6 + random(m) * 0.8) * (world.surge >= RULES.rebuilt ? 1.35 : 1) }
     }
   } else {
     const box = world.crates.find((c) => Math.abs(c.x - f.x) < 340 && Math.abs(c.y - f.y) < 130 && clear(map, f.x, f.y, c.x, c.y, 0))
@@ -143,7 +145,7 @@ function edge(map, world, f, side, far = 70) {
 
 // Weigh what is worth doing for the next moment.
 function plan(world, f, m, map, k, hunted) {
-  const who = m.who, low = kit(f).hp * (0.55 - who.brave * 0.4), weak = f.hp < low
+  const who = m.who, final = world.surge >= RULES.rebuilt, low = kit(f).hp * ((final ? 0.8 : 0.55) - who.brave * 0.4), weak = f.hp < low
   // Who to look at. Somebody already hunted by two is left alone when there is another.
   let best = null, score = -1e9
   for (const e of world.fighters) {
@@ -186,13 +188,14 @@ function plan(world, f, m, map, k, hunted) {
   for (const i of world.items) {
     const d = Math.hypot(i.x - f.x, (i.y - f.y) * 1.7); if (d > 900 || i.y > floor - 10) continue
     let v = 0
-    if (i.kind === 'part') v = 900
+    if (i.kind === 'part') v = room(f, i.type) ? 900 : 0
     else if (i.kind === 'oil') v = f.hp < k.hp * 0.55 ? 950 : f.hp < k.hp - 30 ? 420 : 0
     else if (f.gun === 'tapper') v = who.likes.includes(i.type) ? 820 : 640; else if (f.gun === i.type) v = 300; else if (who.likes.includes(i.type) && !who.likes.includes(f.gun)) v = 380
     v = v * (0.6 + who.greed * 0.6) - d; if (v > worth) { worth = v; thing = i }
   }
   for (const c of world.crates) { const d = Math.hypot(c.x - f.x, (c.y - f.y) * 1.7); if (d > 900 || c.y > floor - 10) continue; const v = 760 * (0.6 + who.greed * 0.6) - d; if (v > worth) { worth = v; thing = c } }
   const d = best ? Math.hypot(best.x - f.x, best.y - f.y) : 1e9, fighting = best && d < 520 && clear(map, f.x, f.y - 6, best.x, best.y - 4)
+  if (thing && Math.abs(thing.x - f.x) < 30 && Math.abs(thing.y - f.y) < 40) thing = null
   if (thing && (!fighting || weak || worth > 620)) { m.errand = worth > 700 || weak; if (go(thing.x, thing.y)) return }
   if (weak && fighting) { // back off, away and up
     let to = null, far = -1e9
