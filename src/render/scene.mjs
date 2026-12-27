@@ -202,7 +202,7 @@ export function createScene(view, { calm = false } = {}) {
         const d = n ? 1 : -1; g.fillStyle = '#fff'; for (const j of [0, 1]) { g.globalAlpha = (Math.sin(t * 9 - j * 1.4) + 1) / 2; g.beginPath(); g.moveTo(q.ax + d * (30 + j * 11), y - 7); g.lineTo(q.ax + d * (38 + j * 11), y); g.lineTo(q.ax + d * (30 + j * 11), y + 7); g.fill() } g.globalAlpha = 1
       }
     }
-    if (w.phase === 'count' && me && focus) { const y = focus.sy - 74 + Math.sin(t * 7) * 5; label('You', focus.sx, y, 24, MINE); poly(g, [[focus.sx - 11, y + 15], [focus.sx + 11, y + 15], [focus.sx, y + 28]], MINE, 3) }
+    if (w.phase === 'count' && me && focus) { const y = focus.sy + 62 + Math.sin(t * 7) * 5; label('You', focus.sx, y, 24, MINE); poly(g, [[focus.sx - 11, y - 15], [focus.sx + 11, y - 15], [focus.sx, y - 28]], MINE, 3) }
     // ---- edge marks: who is just off the screen, and which way ----
     if (o.marks !== false && focus && up(focus) && w.phase === 'play') marks(w, focus)
     if (lit > 0) { lit = Math.max(0, lit - dt * 3) }
