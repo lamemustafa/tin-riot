@@ -1,306 +1,321 @@
-import { createGl } from './gl.mjs'
-import { createAtlas } from './atlas.mjs'
-import { LOOKS, rgb, seeded } from './paint.mjs'
-import { paintBackdrop, paintLevel, plants } from './scenery.mjs'
-import { shotFeedback } from './feedback.mjs'
-import { traceBank } from '../sim/world.mjs'
-import { MAPS } from '../sim/map.mjs'
-import { BODY, GUNS, POWERS } from '../sim/config.mjs'
-import { lean } from './view.mjs'
-// Draws the match. It never changes the match: it reads positions and the list of things that just happened.
-const TINT = { popper: '#4ff0d8', rattler: '#ff9a3d', bellows: '#ff7a2e', longneck: '#ff5f8e', kettle: '#ffa060', magpie: '#b9a4ff', bomb: '#ff6a4a' }
-const tint = Object.fromEntries(Object.entries(TINT).map(([k, v]) => [k, rgb(v)]))
-const color = LOOKS.map((l) => rgb(l.base)), pale = LOOKS.map((l) => rgb(l.light))
-const GOLD = rgb('#ffd24a'), CREAM = rgb('#fff3d6'), SMOKE = rgb('#cfc4d8'), SOOT = rgb('#6b5f7c'), WHITE = [1, 1, 1], GREEN = [rgb('#8edb66'), rgb('#46a35c'), rgb('#d3f27c')]
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rnd = (a, b) => a + Math.random() * (b - a)
-const turnTo = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t
-const POINTS = 900
+import { BODY, CAN, FORMS, GUNS, PARTS, PLATE, RULES, STEP, kit } from '../sim/config.mjs'
+import { heap, meltAfter, ray } from '../sim/heap.mjs'
+import { fighter, foes, up } from '../sim/world.mjs'
+import { clamp, turn } from '../sim/math.mjs'
+import { RIVALS } from '../sim/bots.mjs'
+import { CREWS, INK, LOOKS, PART_TONE, THING_ART, box, canvas, disc, paint, poly, put, shade } from './art.mjs'
+import * as back from './backdrop.mjs'
+import { createRobots } from './robot.mjs'
 
-// Drops what is finished without making a new list every picture.
-function keep(list, live) { let n = 0; for (const b of list) if (live(b)) list[n++] = b; list.length = n }
-export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
-  const gl = createGl(canvas), atlas = createAtlas(gl, { font }), put = atlas.put
-  gl.load(2, paintBackdrop(), true)
-  let map, solids, green = [], level = '', me = null, time = 0, friend = null
-  const cam = { x: 0, y: 0, pull: 1, vw: 0, vh: 0, set: false }
-  let bits = [], words = [], anims = new Map(), prev = new Map(), was = new Map(), sway = 0
-  let sharp = 1, dpr = 1
+const VIEW = 560, WIDEST = 1240, NARROW = 760 // world units on the short side of a wide screen; on the long side; across an upright one
+const MINE = '#ffe45c', MATE = '#7ff0ff', FOE = '#ff4f7b'
 
-  const reset = (world, meId) => {
-    map = MAPS[world.map]; me = meId; solids = map.solids; bits = []; words = []; anims = new Map(); prev = new Map(); was = new Map(); cam.set = false
-    if (level !== world.map) { level = world.map; gl.load(1, paintLevel(map, Math.min(1.4, (gl.max || 4096) / map.w)), true); green = plants(map) }
-    friend = world.fighters.find((f) => f.id !== meId && f.team === world.fighters.find((g) => g.id === meId)?.team)?.id ?? null
-    const tags = world.fighters.map((f) => ['tag' + f.id, f.name, 13, f.id === meId ? '#ffffff' : f.id === friend ? '#a9ffd0' : '#ffe9dc'])
-    for (let i = 0; i < 10; i++) tags.push(['n' + i, String(i), 19, '#ffffff'])
-    atlas.labels(tags)
-  }
-  const anim = (f) => {
-    let a = anims.get(f.id)
-    if (!a) anims.set(f.id, a = { squash: 0, sv: 0, lean: 0, phase: Math.random() * 6, blink: rnd(1, 4), happy: 0, flash: 0, kick: 0, aim: f.aim, puff: 0, ghost: 0, x: f.x, y: f.y, bar: 0, show: 0, face: f.face })
-    return a
-  }
-  const add = (name, x, y, o = {}) => {
-    if (bits.length > POINTS) bits.splice(0, 40)
-    bits.push({ name, x, y, vx: 0, vy: 0, age: 0, life: 0.4, a: 1, s0: 1, s1: 1, sx: 1, turn: 0, spin: 0, fall: 0, drag: 0, tint: WHITE, light: 0, bounce: false, ...o })
-  }
-  const inside = (x, y) => { for (const b of solids) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return b; return null }
-  const near = (x, y) => cam.set && Math.abs(x - cam.x) < cam.vw * 0.62 && Math.abs(y - cam.y) < cam.vh * 0.62
-  const sparks = (x, y, n, k, a = null, speed = 420, wide = 0.7) => { for (let i = 0; i < n; i++) { const t = a === null ? rnd(0, 6.283) : a + rnd(-wide, wide), v = speed * rnd(0.35, 1); add('spark', x, y, { vx: Math.cos(t) * v, vy: Math.sin(t) * v, turn: t, follow: true, life: rnd(0.14, 0.34), drag: 5, s0: rnd(0.4, 0.85), s1: 0.15, tint: k, light: 0.8 }) } }
-  const smoke = (x, y, n, size, k = SMOKE, up = 40) => { for (let i = 0; i < n; i++) { const t = rnd(0, 6.283), v = rnd(20, 90) * size; add('puff' + (i % 3), x + Math.cos(t) * 8 * size, y + Math.sin(t) * 8 * size, { vx: Math.cos(t) * v, vy: Math.sin(t) * v - up, turn: t, spin: rnd(-2, 2), life: rnd(0.35, 0.75), drag: 3.4, s0: size * rnd(0.5, 0.85), s1: size * 1.15, a: 0.8, tint: k }) } }
-  const flashAt = (x, y, size, k, life = 0.12) => !calm && add('glow', x, y, { life, s0: size, s1: size * 0.5, tint: k, light: 1 })
+// Draws the world and its events. It never changes them. `view` is a canvas; `calm` softens flashes.
+export function createScene(view, { calm = false } = {}) {
+  const g = view.getContext('2d', { alpha: false }), robots = createRobots()
+  const skyStrip = back.sky(), sunDisc = back.sun(), far = back.skyline(3, '#6a4386', 1500, 420), mid = back.skyline(11, '#43306e', 1700, 460, 1.3)
+  // Rust below, steel in the middle, night at the top: the colour behind you says how high you are
+  const TONES = ['#6b3340', '#6a4a34', '#4f5a3a', '#2f5f56', '#2b5570', '#38478a', '#573a86', '#6b3672'], walls = TONES.map((c, i) => [0, 1, 2].map((n) => back.wall(i * 5 + n * 2 + 1, c, n === 0 ? i + 1 : 0)))
+  const things = Object.fromEntries(['crate', 'oil', 'chute'].map((k) => [k, paint(80, 80, THING_ART[k])])), padPic = back.pad()
+  const bolts = Object.fromEntries([MINE, MATE, FOE].map((c) => [c, {
+    slug: paint(44, 20, (q) => { q.globalAlpha = 0.28; q.beginPath(); q.ellipse(0, 0, 20, 8, 0, 0, 7); q.fillStyle = c; q.fill(); q.globalAlpha = 1; box(q, -14, -4, 28, 8, 4, c, 0); box(q, -4, -2.4, 17, 4.800, 2.4, '#fff', 0) }),
+    ball: paint(34, 34, (q) => { q.globalAlpha = 0.3; disc(q, 0, 0, 15, c, 0); q.globalAlpha = 1; disc(q, 0, 0, 10, INK, 0); disc(q, 0, 0, 7.500, c, 0); disc(q, -2, -2.5, 2.6, '#fff', 0) }),
+    saw: paint(40, 40, (q) => { q.globalAlpha = 0.3; disc(q, 0, 0, 18, c, 0); q.globalAlpha = 1; robotsSaw(q, c) }),
+  }]))
+  function robotsSaw(q, c) { q.beginPath(); for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10, r = i % 2 ? 13 : 9; q.lineTo(Math.cos(a) * r, Math.sin(a) * r) } q.closePath(); q.fillStyle = c; q.fill(); q.strokeStyle = INK; q.lineWidth = 2; q.stroke(); disc(q, 0, 0, 3.4, '#fff', 0) }
+  const glow = paint(128, 128, (q) => { const k = q.createRadialGradient(0, 0, 2, 0, 0, 64); k.addColorStop(0, 'rgba(255,240,190,1)'); k.addColorStop(0.25, 'rgba(255,190,90,.65)'); k.addColorStop(1, 'rgba(255,120,40,0)'); q.fillStyle = k; q.fillRect(-64, -64, 128, 128) }, 64, 64, 1)
+  const puff = ['#fff4dc', '#8f8bb8', '#ff9a3c', '#3a3560', MINE, FOE, MATE].map((c) => paint(40, 40, (q) => { q.globalAlpha = 0.85; disc(q, 0, 0, 17, c, 0) }, 20, 20, 1))
+  const star = paint(70, 70, (q) => { poly(q, Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, r = i % 2 ? 13 : 32; return [Math.cos(a) * r, Math.sin(a) * r] }), '#fff3b0', 0) })
+  const steamGrad = canvas(4, 128); { const q = steamGrad.getContext('2d'), k = q.createLinearGradient(0, 0, 0, 128); k.addColorStop(0, 'rgba(255,140,60,0)'); k.addColorStop(1, 'rgba(255,150,60,.62)'); q.fillStyle = k; q.fillRect(0, 0, 4, 128) }
+  const meltGrad = canvas(4, 128); { const q = meltGrad.getContext('2d'), k = q.createLinearGradient(0, 0, 0, 128); for (const [at, c] of [[0, '#fff3a0'], [0.07, '#ffd04a'], [0.25, '#ff8a2a'], [1, '#c22a3a']]) k.addColorStop(at, c); q.fillStyle = k; q.fillRect(0, 0, 4, 128) }
+  const beacon = canvas(128, 4); { const q = beacon.getContext('2d'), k = q.createLinearGradient(0, 0, 128, 0); k.addColorStop(0, 'rgba(255,60,40,0)'); k.addColorStop(0.5, 'rgba(255,60,40,.3)'); k.addColorStop(1, 'rgba(255,60,40,0)'); q.fillStyle = k; q.fillRect(0, 0, 128, 4) }
+  const pics = new Map(), pic = (key, fn) => { let s = pics.get(key); if (!s) { s = fn(); pics.set(key, s) } return s }
+  const cam = { x: 2300, y: 0, z: 1, w: 1200, h: 560, scale: 1, set: false }, memory = new Map(), prev = new Map()
+  let bits = [], words = [], rings = [], loot = new Map(), met = new Map(), t = 0, me = null, world = null, sharp = 1, shake = 0, cw = 0, ch = 0, lit = 0, looked = { x: 0, y: 0 }
 
-  const on = {
-    fire(e, w) {
-      const feedback = shotFeedback(e.gun, e.level, calm), k = tint[e.gun], f = w.fighters.find((p) => p.id === e.id), a = f && anim(f)
-      if (a) { a.kick = Math.min(1.6, a.kick + feedback.recoil); a.sv -= feedback.squash }
-      if (!near(e.x, e.y)) return
-      const x = e.x + Math.cos(e.a) * 9, y = e.y + Math.sin(e.a) * 9, s = e.gun === 'rattler' ? 0.5 : e.gun === 'popper' ? 0.5 : e.gun === 'magpie' ? 0.6 : 0.95
-      add('muzzle', x, y, { life: 0.07, s0: s * rnd(0.85, 1.2) * (1 + e.level * 0.15), s1: s * 0.5, turn: e.a, tint: k, light: 0.55 }); add('muzzle', x, y, { life: 0.05, s0: s * 0.6, s1: s * 0.3, turn: e.a, light: 0.3 })
-      flashAt(x, y, s * 1.7, k, 0.09)
-      if (e.gun !== 'popper' && e.gun !== 'kettle' && e.gun !== 'magpie') add('casing', e.x - Math.cos(e.a) * 20, e.y - Math.sin(e.a) * 20, { vx: -Math.cos(e.a) * 90 + rnd(-50, 50), vy: rnd(-260, -150), fall: 900, life: 0.8, spin: rnd(-20, 20), bounce: true, s0: e.gun === 'rattler' ? 0.8 : 1.25, s1: 0.8 })
-      if (e.gun === 'bellows' || e.gun === 'longneck') { sparks(x, y, e.gun === 'bellows' ? 9 : 5, k, e.a, 620, 0.45); smoke(x, y, 3, 0.5) }
-      if (e.gun === 'kettle') smoke(x, y, 3, 0.55)
-    },
-    hit(e, w) {
-      const f = w.fighters.find((p) => p.id === e.id), a = f && anim(f), dir = Math.atan2(e.py || 0, e.px || 0)
-      if (a) { a.flash = calm ? 0.35 : 1; a.bar = 2.2; a.sv += 4; a.happy = 0; a.hurt = 0.3 }
-      if (near(e.x, e.y)) {
-        const k = tint[e.gun] || CREAM, n = clamp(e.n / 7, 2, 9)
-        sparks(e.x, e.y, n, k, dir, 460, 0.9); add('pow', e.x, e.y, { life: 0.09, s0: 0.25 + e.n / 110, s1: 0.5 + e.n / 90, turn: rnd(0, 6), light: 0.2 })
-        for (let i = 0; i < n / 2.5; i++) add('chip', e.x, e.y, { vx: Math.cos(dir) * 130 + rnd(-140, 140), vy: rnd(-260, -40), fall: 1000, spin: rnd(-18, 18), life: rnd(0.4, 0.8), bounce: true, s0: rnd(0.6, 1), s1: 0.5, tint: f ? color[f.look] : CREAM })
+  const recall = (f) => { let a = memory.get(f.id); if (!a) { a = { stride: 0, squash: 0, vsq: 0, kick: 0, flash: 0, wince: 0, happy: 0, blink: 0, cross: 0, crank: 0, odd: Math.abs(f.id.charCodeAt(0) * 1.7) % 6, next: 1 + (f.id.charCodeAt(0) % 5) * 0.7, bar: 1, pop: 0 }; memory.set(f.id, a) } return a }
+  function reset(w, id) { world = w; me = id; memory.clear(); prev.clear(); bits = []; words = []; rings = []; loot.clear(); met.clear(); cam.set = false; pics.clear(); shake = 0 }
+  function bit(o) { if (bits.length < 240) bits.push({ vx: 0, vy: 0, g: 0, life: 0.4, age: 0, r: 4, kind: 'spark', c: '#fff', spin: 0, a: 0, drag: 0, ...o }) }
+  const R = (n) => (Math.random() - 0.5) * 2 * n
+  const sparks = (x, y, n, c, v = 300, nx = 0, ny = 0) => { for (let i = 0; i < n; i++) bit({ x, y, vx: R(v) + nx * v, vy: R(v) + ny * v, life: 0.16 + Math.random() * 0.2, c, r: 2 + Math.random() * 2, g: 500 }) }
+  const smoke = (x, y, n, k = 0, v = 60, r = 10) => { for (let i = 0; i < n; i++) bit({ kind: 'puff', x: x + R(8), y: y + R(5), vx: R(v), vy: R(v * 0.5) - 20, life: 0.3 + Math.random() * 0.3, r: r * (0.6 + Math.random() * 0.7), k, drag: 3 }) }
+  const word = (text, x, y, o = {}) => { if (words.length > 26) words.shift(); words.push({ text: String(text), x, y, age: 0, life: 0.75, size: 20, c: '#fff', vy: -70, ...o }) }
+
+  function before(w) { for (const f of w.fighters) { let p = prev.get(f.id); if (!p) prev.set(f.id, p = {}); p.x = f.x; p.y = f.y } }
+  function after(w, list) {
+    for (const e of list) {
+      const f = e.id !== undefined && e.id !== null ? fighter(w, e.id) : null, a = f ? recall(f) : null, mine = e.id === me, near = e.x === undefined || Math.abs(e.x - cam.x) < cam.w * 0.7 && Math.abs(e.y - cam.y) < cam.h * 0.9
+      if (e.k === 'fire') {
+        a.kick = Math.min(16, 4 + GUNS[e.gun].kick / 45); a.cross = 0.5; a.crank += 1.2
+        if (near) { const big = GUNS[e.gun].kick > 150 ? 1.5 : 0.8; bit({ kind: 'flash', x: e.x + Math.cos(e.a) * 12, y: e.y + Math.sin(e.a) * 12, r: 20 * big, life: 0.05, a: e.a }); if (big > 1) smoke(e.x, e.y, 3, 0, 70, 8); bit({ kind: 'case', x: f.x, y: f.y, vx: -f.face * 90 + R(40), vy: -220 + R(50), g: 1300, life: 0.5, r: 3, c: '#ffc93c', spin: 14 }) }
+      } else if (e.k === 'hit' && a) {
+        a.flash = 0.09; a.wince = 0.16
+        if (near) sparks(e.x, e.y, e.n > 20 ? 7 : 3, e.by === me ? '#fff3a0' : '#ffb08a', 260)
+        if (e.by === me && !mine) { a.tab = (a.tabAge < 0.35 ? a.tab : 0) + e.n; a.tabAge = 0; if (a.word && a.word.age < 0.4 && words.includes(a.word)) { a.word.text = String(Math.round(a.tab)); a.word.age = 0; a.word.size = Math.min(34, 19 + a.tab / 6); a.word.x = f.x; a.word.y = f.y - 68 } else { word(Math.round(a.tab), f.x + R(8), f.y - 68, { c: '#fff3a0', size: Math.min(34, 19 + e.n / 5) }); a.word = words[words.length - 1] } }
+        if (mine) { a.pop = 0.3; if (e.n > 16 && !calm) shake = Math.min(5, shake + e.n / 14) }
+      } else if (e.k === 'beat') {
+        if (near) {
+          const c = f.color || LOOKS[f.look].base; for (let i = 0; i < 12; i++) bit({ kind: 'chunk', x: e.x + R(12), y: e.y + R(14), vx: R(330) + e.px * 0.4, vy: -160 - Math.random() * 360 + e.py * 0.3, g: 1300, life: 0.7 + Math.random() * 0.5, r: 5 + Math.random() * 8, c: i % 3 ? c : i % 2 ? '#dfe4f2' : shade(c, -0.3), spin: R(16) })
+          smoke(e.x, e.y, 7, 0, 150, 16); bit({ kind: 'flash', x: e.x, y: e.y, r: 58, life: 0.09 }); rings.push({ x: e.x, y: e.y, r: 16, to: 92, age: 0, life: 0.28, c: '#fff3b0', w: 9 })
+        }
+        const by = fighter(w, e.by); if (by) { recall(by).happy = 1.1; loot.set(by.id, { x: e.x, y: e.y }) }
+        if (e.by === me && !mine) { word(e.revenge ? 'PAYBACK!' : `GOT ${f.name.toUpperCase()}!`, e.x, e.y - 84, { c: '#ffe45c', size: 30, life: 1, vy: -46 }); if (!calm) shake = Math.min(6, shake + 3.5) }
+      } else if (!near) { continue }
+      else if (e.k === 'burst' && e.r < 80) { rings.push({ x: e.x, y: e.y, r: e.r * 0.4, to: e.r, age: 0, life: 0.14, c: '#ffd27a', w: 3 }); sparks(e.x, e.y, 3, '#ffe9b0', 240) }
+      else if (e.k === 'burst') { const k = e.r / 110; bit({ kind: 'flash', x: e.x, y: e.y, r: e.r * 0.75, life: 0.07 }); rings.push({ x: e.x, y: e.y, r: e.r * 0.3, to: e.r, age: 0, life: 0.2, c: '#ffd27a', w: 8 * k + 3 }); smoke(e.x, e.y, Math.ceil(5 * k), 2, 170 * k, 17 * k); smoke(e.x, e.y, Math.ceil(4 * k), 1, 120 * k, 20 * k); if (e.r > 90 && !calm) shake = Math.min(5, shake + 1.6) }
+      else if (e.k === 'wall') sparks(e.x, e.y, 3, '#ffe9b0', 170, e.nx * 0.6, e.ny * 0.6)
+      else if (e.k === 'bounce') { sparks(e.x, e.y, 4, '#ffffff', 220, e.nx * 0.5, e.ny * 0.5) }
+      else if (e.k === 'clang') { sparks(e.x, e.y, 5, '#ffffff', 260, e.nx * 0.7, e.ny * 0.7) }
+      else if (e.k === 'chip') sparks(e.x, e.y, 4, '#e8a552', 220)
+      else if (e.k === 'crack') { for (let i = 0; i < 9; i++) bit({ kind: 'chunk', x: e.x + R(14), y: e.y + R(12), vx: R(280), vy: -100 - Math.random() * 280, g: 1300, life: 0.6, r: 5 + Math.random() * 7, c: i % 2 ? '#e8a552' : '#c98238', spin: R(14) }); smoke(e.x, e.y, 4, 0, 90, 12) }
+      else if (e.k === 'jump') { a.vsq = -3.4; smoke(e.x, e.y + 24, 3, 0, 80, 7) }
+      else if (e.k === 'land') { a.vsq = Math.min(5, e.v / 170); smoke(e.x, e.y + 24, Math.ceil(e.v / 260), 0, 130, 9) }
+      else if (e.k === 'pad') { a.vsq = -5; rings.push({ x: e.x, y: e.y + 24, r: 12, to: 50, age: 0, life: 0.2, c: '#ff9ab0', w: 5 }) }
+      else if (e.k === 'dash') { a.vsq = -1.5; for (let i = 0; i < 5; i++) bit({ kind: 'streak', x: e.x - e.dx * i * 8, y: e.y + R(18), vx: -e.dx * 220, vy: -e.dy * 220, life: 0.2 + Math.random() * 0.1, r: 22 + Math.random() * 18, c: '#fff', a: Math.atan2(e.dy, e.dx) }) }
+      else if (e.k === 'dodge' && mine) { if (!a.dodged || t - a.dodged > 0.5) { a.dodged = t; word('dodged', e.x, e.y - 44, { c: '#7ff0ff', size: 19 }) } }
+      else if (e.k === 'dip') { for (let i = 0; i < 12; i++) bit({ kind: 'blob', x: e.x + R(16), y: e.y, vx: R(190), vy: -200 - Math.random() * 420, g: 1300, life: 0.7, r: 4 + Math.random() * 6, c: i % 2 ? '#ffd04a' : '#ff8a2a' }); rings.push({ x: e.x, y: e.y, r: 14, to: 70, age: 0, life: 0.25, c: '#fff3a0', w: 7 }) }
+      else if (e.k === 'plop') bit({ kind: 'blob', x: e.x, y: e.y, vx: R(40), vy: -200, g: 1300, life: 0.4, r: 4, c: '#ffd04a' })
+      else if (e.k === 'spawn') { a.vsq = 3; a.bar = 1; rings.push({ x: e.x, y: e.y, r: 70, to: 14, age: 0, life: 0.25, c: '#7ff0ff', w: 6 }) }
+      else if (e.k === 'bolt') { a.happy = 0.9; a.vsq = 2.5; const c = PART_TONE[PARTS[e.part].side]; rings.push({ x: f.x, y: f.y, r: 14, to: e.form ? 150 : 64, age: 0, life: e.form ? 0.5 : 0.3, c: e.form ? '#ffd23f' : c, w: e.form ? 12 : 7 }); if (e.form) { sparks(f.x, f.y, 18, '#ffd23f', 460); if (!mine) word(FORMS[e.part][0], f.x, f.y - 60, { c: '#ffd23f', size: 20, life: 1.1 }) } sparks(f.x, f.y, 9, c, 330); if (Math.abs(e.x - f.x) < 200) bit({ kind: 'home', part: e.part, x: e.x, y: e.y, to: f, life: 0.16, r: 1 }) }
+      else if (e.k === 'crown') { rings.push({ x: e.x, y: e.y, r: 14, to: 80, age: 0, life: 0.35, c: '#ffd23f', w: 8 }); sparks(e.x, e.y - 30, 10, '#ffd23f', 300); if (!mine) word('crown', e.x, e.y - 60, { c: '#ffd23f', size: 18 }) }
+      else if (e.k === 'drop') { rings.push({ x: e.x, y: e.y, r: 90, to: 20, age: 0, life: 0.7, c: '#7ff0ff', w: 5 }) }
+      else if (e.k === 'spare' && mine) { rings.push({ x: f.x, y: f.y, r: 20, to: 110, age: 0, life: 0.4, c: '#7dffb8', w: 9 }); sparks(f.x, f.y, 14, '#7dffb8', 420) }
+      else if (e.k === 'shed') bit({ kind: 'part', part: e.part, x: e.x, y: e.y - 10, vx: R(120), vy: -330, g: 1200, life: 1, r: 1, spin: R(8) })
+      else if (e.k === 'take' && mine) { sparks(e.x, e.y, 5, '#fff', 220); if (e.kind === 'oil') word('+40', e.x, e.y - 40, { c: '#7dffb8', size: 24 }) }
+      else if (e.k === 'zap') bit({ kind: 'zap', x: e.x, y: e.y, x2: e.x2, y2: e.y2, life: 0.13 })
+      else if (e.k === 'stamp') { rings.push({ x: e.x, y: e.y - 20, r: 10, to: 50, age: 0, life: 0.18, c: '#fff', w: 6 }) }
+      else if (e.k === 'ping') sparks(e.x, e.y, 2, '#7ff0ff', 160)
+      else if (e.k === 'plate') { smoke(e.x, e.y, 4, 0, 90, 9) }
+      else if (e.k === 'unplate' && !e.worn) for (let i = 0; i < 6; i++) bit({ kind: 'chunk', x: e.x + R(e.wall ? 5 : 40), y: e.y + R(e.wall ? 40 : 5), vx: R(200), vy: -60 + R(160), g: 1200, life: 0.5, r: 5 + Math.random() * 6, c: '#c9cfe0', spin: R(12) })
+    }
+  }
+
+  function resize() {
+    const r = view.getBoundingClientRect ? { width: view.clientWidth, height: view.clientHeight } : view, dpr = Math.min(2, globalThis.devicePixelRatio || 1) * sharp
+    const w = Math.max(2, Math.round((r.width || view.width) * dpr)), h = Math.max(2, Math.round((r.height || view.height) * dpr))
+    if (view.width !== w || view.height !== h) { view.width = w; view.height = h }
+    cw = w; ch = h
+    cam.css = (r.width || w) / w
+  }
+  // How the camera moves: it leads your aim and your speed a little, leans to the nearest rival, and never kicks.
+  function follow(w, f, dt, aiming) {
+    const base = cw >= ch ? Math.max(ch / VIEW, cw / WIDEST) : cw / NARROW
+    let pull = 1, lx = 0, ly = 0
+    if (f) {
+      lx = clamp(f.vx * 0.13, -60, 60) + (aiming ? Math.cos(f.aim) * 70 : f.face * 24); ly = clamp(f.vy * 0.05, -30, 46) + (aiming ? Math.sin(f.aim) * 40 : 0) - 24
+      let close = 1.5, tx = 0, ty = 0; const vw = cw / base, vh = ch / base
+      for (const e of w.fighters) if (e !== f && up(e) && foes(e, f)) { const n = Math.max(Math.abs(e.x - f.x) / (vw / 2), Math.abs(e.y - f.y) / (vh / 2)); if (n < close) { close = n; tx = e.x - f.x; ty = e.y - f.y } }
+      lx += clamp(tx * 0.13, -vw * 0.07, vw * 0.07); ly += clamp(ty * 0.24, -vh * 0.13, vh * 0.13)
+      if (close > 0.86 && close < 1.3) pull = Math.min(1.13, 1 + (close - 0.86) * 0.5)
+      if (close < 0.6 && w.phase === 'play' && w.fighters.filter((e) => !e.out).length === 2) pull = 0.9 // the last two: move in
+    }
+    // At the edge of the tower look inwards: there is nothing to see in the sky.
+    if (f) { const map = heap(w.map), q = map.tiers[clamp(Math.floor(-f.y / RULES.tier), 0, map.tiers.length - 1)], vw = cw / base, l = q.x - (f.sx - vw / 2), r = f.sx + vw / 2 - q.x - q.w; if (q.w > vw * 0.7) lx += clamp(l * 0.6, 0, vw * 0.17) - clamp(r * 0.6, 0, vw * 0.17) }
+    const k = cam.set ? 1 - Math.exp(-dt * 7) : 1, kz = cam.set ? 1 - Math.exp(-dt * 2.2) : 1
+    looked.x += (lx - looked.x) * k; looked.y += (ly - looked.y) * k; cam.z += (pull - cam.z) * kz
+    cam.scale = base / cam.z; cam.w = cw / cam.scale; cam.h = ch / cam.scale
+    if (f) { const kk = cam.set ? 1 - Math.exp(-dt * (f.dead > 0 ? 6 : 16)) : 1; cam.x += (f.sx + looked.x - cam.x) * kk; cam.y += (f.sy + looked.y - cam.y) * kk }
+    cam.x = clamp(cam.x, cam.w / 2 - 60, w.wide - cam.w / 2 + 60)
+    cam.y = Math.min(cam.y, w.melt + 96 - cam.h / 2)
+    cam.set = true
+  }
+
+  function draw(w, alpha, dt, o = {}) {
+    if (!cw || o.fit) resize()
+    const map = heap(w.map), id = o.watch ?? me, focus = fighter(w, id); t += dt; w.wide = map.w
+    for (const f of w.fighters) { const p = prev.get(f.id), k = p && Math.hypot(f.x - p.x, f.y - p.y) < 90 ? alpha : 1; f.sx = p ? p.x + (f.x - p.x) * k : f.x; f.sy = p ? p.y + (f.y - p.y) * k : f.y }
+    follow(w, focus, Math.max(dt, 0.0001), o.aim)
+    shake = Math.max(0, shake - dt * 22)
+    const S = cam.scale, ox = cw / 2 - cam.x * S + (calm ? 0 : R(shake) * S), oy = ch / 2 - cam.y * S + (calm ? 0 : R(shake) * S), L = cam.x - cam.w / 2 - 20, T = cam.y - cam.h / 2 - 20, RR = L + cam.w + 40, B = T + cam.h + 40
+    const shown = (x, y, r) => x > L - r && x < RR + r && y > T - r && y < B + r
+
+    // ---- behind ----
+    const high = clamp((-cam.y + 60) / 2100, 0, 1), top = (1 - high) * 330
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(skyStrip, 0, top, 4, 182, 0, 0, cw, ch)
+    const strip = (s, k, y) => { const W = s.w * S * 0.9, x0 = ((-cam.x * k * S) % W + W) % W - W, yy = ch / 2 - (cam.y * k) * S + y * S; for (let x = x0; x < cw; x += W) g.drawImage(s.c, Math.round(x), Math.round(yy), Math.ceil(W) + 1, s.h * S * 0.9); const floor = yy + s.h * S * 0.9; if (floor < ch) { g.fillStyle = s === far ? '#6a4386' : '#43306e'; g.fillRect(0, floor - 1, cw, ch - floor + 2) } }
+    // Inside the tower there is no sky to see, so most frames skip the most expensive part of the picture.
+    const lo = Math.floor(-B / RULES.tier), hi = Math.floor(-T / RULES.tier), inside = lo >= 0 && hi < map.tiers.length - 1 && map.tiers.slice(lo, hi + 2).every((q) => q.x + 24 < L && q.x + q.w - 24 > RR)
+    if (!inside) {
+    const sx = cw * 0.68 - cam.x * 0.03 * S, sy = ch * 0.42 - cam.y * 0.05 * S; g.drawImage(sunDisc.c, sx - 210 * S, sy - 210 * S, 420 * S, 420 * S)
+    strip(far, 0.12, -150); strip(mid, 0.26, -120)
+    }
+
+    g.setTransform(S, 0, 0, S, ox, oy)
+    // ---- the mountain ----
+    for (let i = 0; i < map.tiers.length - 1; i++) {
+      const a = map.tiers[i], b = map.tiers[i + 1], y = b.y
+      if (y > B || a.y < T) continue
+      const x0 = Math.max(a.x + 20, b.x + 4), x1 = Math.min(a.x + a.w - 20, b.x + b.w - 4)
+      for (let x = x0, n = i * 3; x < x1; x += 520, n++) if (x < RR && x + 520 > L) { const W = Math.min(520, x1 - x); g.drawImage(walls[i][n % 3].c, 0, 0, W, 232, x, y, W + 0.5, 232.5) }
+    }
+    for (const l of map.ledges) if (l.y < B && l.y > T - 40 && l.x < RR && l.x + l.w > L) put(g, pic(l, () => back.ledge(l)), l.x, l.y)
+    for (const p of map.pads) if (shown(p.x, p.y, 100)) put(g, padPic, p.x + p.w / 2, p.y + 8)
+    for (const b of map.solids) if (b.y < B && b.y + b.h > T && b.x < RR && b.x + b.w > L) put(g, pic(b, () => back.solid(b)), b.x, b.y)
+    if (pics.size > 260) pics.clear()
+
+    // ---- things ----
+    const mineTeam = focus?.team
+    for (const p of w.plates) if (shown(p.x, p.y, 120)) { const c = p.by === me ? '#ffe45c' : w.crews ? CREWS[p.team % 3].color : p.team === mineTeam ? MATE : '#ff8a8a', wall = p.h > p.w, s = pic('plate' + wall + c, () => back.plate(wall, c)), k = Math.min(1, p.age * 12), hurt = 1 - p.hp / p.full; g.save(); g.translate(p.x + p.w / 2, p.y + p.h / 2); g.scale(wall ? 1 : k, wall ? k : 1); if (hurt > 0.4) g.rotate(R(0.012)); g.globalAlpha = p.age > PLATE.life - 1 ? 0.55 : 1; put(g, s); if (hurt > 0.3) { g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); const q = wall ? 1 : 0; g.moveTo(q ? -7 : -20, q ? -14 : -7); g.lineTo(q ? 2 : -8, q ? -4 : 1); g.lineTo(q ? -3 : -13, q ? 6 : 7); if (hurt > 0.6) { g.moveTo(q ? 7 : 22, q ? 26 : -7); g.lineTo(q ? -3 : 14, q ? 18 : 6) } g.stroke() } g.restore() }
+    for (const c of w.crates) if (shown(c.x, c.y, 80)) { if (c.chute) put(g, things.chute, c.x, c.y - 54); put(g, things.crate, c.x, c.y) }
+    for (const i of w.items) if (shown(i.x, i.y, 80)) {
+      const y = i.y - (i.still ? 6 + Math.sin(t * 3.4 + i.id) * 4 : 0), blink = i.life < 3 && t * 8 % 2 < 1; if (blink) continue
+      if (i.chute) put(g, things.chute, i.x, y - 48)
+      if (i.kind === 'gun') { halo(i.x, y, '#fff6d0', 0.42); g.save(); g.translate(i.x - 6, y); g.scale(1.15, 1.15); put(g, robots.guns[i.type]); g.restore() }
+      else if (i.kind === 'part') capsule(i.x, y, i.type, 1)
+      else { halo(i.x, y, '#7dffb8', 0.45); put(g, things.oil, i.x, y) }
+    }
+
+    // ---- robots ----
+    for (const f of w.fighters) if (f.wind > 0 && up(f) && shown(f.x, f.y, 900)) aimLine(map, f, w)
+    if (o.aim && focus && up(focus) && w.phase !== 'over') guide(map, focus, w)
+    for (const f of w.fighters) {
+      const a = recall(f); remember(a, f, dt, w)
+      if (!up(f) || !shown(f.x, f.y, 90)) continue
+      const keep = [f.x, f.y]; f.x = f.sx; f.y = f.sy
+      if (w.crews) badge(f)
+      if (f.jet) { g.save(); g.translate(f.x, f.y + 22); const k = 0.8 + Math.random() * 0.5; g.fillStyle = '#ff8a2a'; g.beginPath(); g.moveTo(-7, 0); g.lineTo(0, 26 * k); g.lineTo(7, 0); g.fill(); g.fillStyle = '#fff3a0'; g.beginPath(); g.moveTo(-4, 0); g.lineTo(0, 14 * k); g.lineTo(4, 0); g.fill(); g.restore(); if (Math.random() < dt * 34) smoke(f.x, f.y + 36, 1, 0, 40, 7) }
+      if (f.dash > 0) { g.globalAlpha = 0.25; for (const j of [1, 2]) put(g, robots.dressed(f.look, f.color), f.x - f.dx * j * 24, f.y - f.dy * j * 24); g.globalAlpha = 1 }
+      robots.draw(g, f, a, t, { mine: f.id === me, foe: mineTeam !== undefined && f.team !== mineTeam })
+      if (f.safe > 0.05) { g.globalAlpha = Math.min(0.8, f.safe * 2) * (0.5 + 0.2 * Math.sin(t * 12)); g.strokeStyle = '#9ff4ff'; g.lineWidth = 3; g.beginPath(); g.arc(f.x, f.y, 39, 0, 7); g.stroke(); g.globalAlpha = 1 }
+      f.x = keep[0]; f.y = keep[1]
+    }
+    // ---- shots ----
+    for (const s of w.shots) {
+      const x = s.x - s.vx * STEP * (1 - alpha), y = s.y - s.vy * STEP * (1 - alpha); if (!shown(x, y, 60)) continue
+      const c = s.by === id ? MINE : s.team === mineTeam ? MATE : FOE, a = Math.atan2(s.vy, s.vx), p = bolts[c], fast = Math.hypot(s.vx, s.vy)
+      if (s.kind === 'thumper') { if (Math.random() < dt * 40) smoke(x, y, 1, c === MINE ? 4 : c === FOE ? 5 : 6, 20, 5); g.drawImage(p.ball.c, x - 17 * s.radius / 10, y - 17 * s.radius / 10, 34 * s.radius / 10, 34 * s.radius / 10) }
+      else if (s.kind === 'ripper') { g.save(); g.translate(x, y); g.rotate(t * 22); const k = s.radius / 11; g.scale(k, k); put(g, p.saw); g.restore() }
+      else {
+        const trail = Math.min(fast * (s.kind === 'needle' ? 0.05 : 0.032), s.age * fast), th = s.radius * (s.kind === 'needle' ? 1.3 : 0.85)
+        g.strokeStyle = c; g.globalAlpha = 0.42; g.lineWidth = th; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - Math.cos(a) * trail, y - Math.sin(a) * trail); g.lineTo(x, y); g.stroke(); g.globalAlpha = 1
+        g.save(); g.translate(x, y); g.rotate(a); const k = s.radius / 5 * 0.86; g.scale(k, k); put(g, p.slug); g.restore()
       }
-      if (e.by === me && e.id !== me) { const last = words.find((q) => q.id === e.id && q.age < 0.28); if (last) { last.n += e.n; last.age = 0; last.pop = 1 } else words.push({ id: e.id, n: e.n, x: e.x, y: e.y - 34, age: 0, pop: 1, side: rnd(-16, 16) }) }
-    },
-    beat(e, w) {
-      const f = w.fighters.find((p) => p.id === e.id), look = f?.look ?? 0, k = color[look]
-      add('ring', e.x, e.y, { life: 0.34, s0: 0.25, s1: 1.7, tint: pale[look], light: 0.7 }); flashAt(e.x, e.y, 3.2, k, 0.22); add('pow', e.x, e.y, { life: 0.12, s0: 0.9, s1: 1.9, turn: rnd(0, 6), light: 0.1 })
-      const fly = (name, o = {}) => add(name, e.x + rnd(-9, 9), e.y + rnd(-14, 10), { vx: (e.px || 0) * 0.45 + rnd(-290, 290), vy: (e.py || 0) * 0.35 + rnd(-520, -120), fall: 1150, spin: rnd(-16, 16), life: rnd(1.1, 2), bounce: true, s0: 1, s1: 0.9, fade: 0.25, ...o })
-      for (let i = 0; i < 5; i++) fly('shard' + look, { s0: rnd(0.8, 1.3) }); fly('iris' + look, { s0: 1.3 }); fly('spring'); fly('spring'); fly('gear'); fly('bolt'); fly('bolt'); fly('foot'); fly('foot'); fly('pack')
-      smoke(e.x, e.y, 8, 1.05, SMOKE); smoke(e.x, e.y, 3, 0.8, SOOT); sparks(e.x, e.y, 18, GOLD, null, 720)
-      const by = w.fighters.find((p) => p.id === e.by); if (by) anim(by).happy = 1.5
-    },
-    burst(e) {
-      const s = e.r / 105, k = tint[e.gun] || tint.bomb
-      flashAt(e.x, e.y, s * 4.4, k, 0.24); add('pow', e.x, e.y, { life: 0.1, s0: s * 1.4, s1: s * 2.5, turn: rnd(0, 6), light: 0.2 }); add('ring', e.x, e.y, { life: 0.3, s0: 0.3 * s, s1: s * 1.75, tint: CREAM, light: 0.85 })
-      smoke(e.x, e.y, 9, 1.25 * s, SMOKE, 30); smoke(e.x, e.y, 5, 0.9 * s, k, 10); sparks(e.x, e.y, 16, GOLD, null, 850 * s); rustle(e.x, e.y, e.r * 1.6, 1)
-      for (let i = 0; i < 7; i++) add('leafbit', e.x + rnd(-50, 50), e.y + rnd(-50, 20), { vx: rnd(-260, 260), vy: rnd(-330, -60), fall: 240, drag: 1.6, spin: rnd(-8, 8), life: rnd(0.8, 1.6), tint: GREEN[i % 3], s0: rnd(0.8, 1.4) })
-    },
-    wall(e) { if (!near(e.x, e.y)) return; const t = Math.atan2(e.ny || 0, e.nx || 0); sparks(e.x, e.y, e.gun === 'longneck' ? 9 : 3, tint[e.gun] || CREAM, t, 330, 1); add('wisp', e.x, e.y, { life: 0.3, s0: 0.5, s1: 1.2, a: 0.5, vx: Math.cos(t) * 40, vy: Math.sin(t) * 40 - 20 }); if (Math.random() < 0.3) add('chip', e.x, e.y, { vx: Math.cos(t) * 120 + rnd(-80, 80), vy: Math.sin(t) * 120 - 120, fall: 900, life: 0.5, spin: 9, tint: GREEN[1] }) },
-    bounce(e) { if (near(e.x, e.y)) { sparks(e.x, e.y, 6, tint[e.gun] || CREAM, Math.atan2(e.ny || 0, e.nx || 0), 380, 1.1); add('ring', e.x, e.y, { life: 0.16, s0: 0.05, s1: 0.3, tint: tint[e.gun], light: 0.8 }) } },
-    fade(e) { if (near(e.x, e.y)) add('wisp', e.x, e.y, { life: 0.16, s0: 0.5, s1: 0.2, tint: tint[e.gun] || CREAM, light: 0.6 }) },
-    dash(e, w) { const f = w.fighters.find((p) => p.id === e.id); if (f) { anim(f).ghost = 0.17; anim(f).sv -= 5 } if (near(e.x, e.y)) { smoke(e.x - e.dx * 12, e.y - e.dy * 12, 4, 0.6, SMOKE, 0); sparks(e.x, e.y, 6, f ? pale[f.look] : CREAM, Math.atan2(-e.dy, -e.dx), 420, 0.4) } },
-    hop(e, w) { const f = w.fighters.find((p) => p.id === e.id); if (!f) return; anim(f).sv -= 5; if (near(f.x, f.y)) smoke(f.x, f.y + BODY.h, 2, 0.35, SMOKE, 0) },
-    pad(e, w) { const f = w.fighters.find((p) => p.id === e.id); if (!f) return; anim(f).sv -= 9; const p = nearestPad(f.x, f.y); if (p) { pads.set(p, 1) } smoke(f.x, f.y + BODY.h, 5, 0.6, CREAM, 0); add('ring', f.x, f.y + BODY.h, { life: 0.3, s0: 0.2, s1: 0.9, sx: 1.6, tint: rgb('#ffb0a0'), light: 0.4 }) },
-    land(e, w) { const f = w.fighters.find((p) => p.id === e.id); if (!f) return; const v = clamp((e.v || 300) / 780, 0.2, 1); anim(f).sv += 9 * v; if (near(f.x, f.y) && v > 0.35) for (const s of [-1, 1]) add('puff0', f.x + s * 12, f.y + BODY.h - 3, { vx: s * 120 * v, vy: -18, drag: 5, life: 0.3, s0: 0.2, s1: 0.5 * v, a: 0.7, tint: CREAM }) },
-    mirror(e) { add('arc', e.x, e.y, { life: 0.16, s0: 1, s1: 1.3, turn: e.a, tint: rgb('#d9c4ff'), light: 0.8 }); sparks(e.x, e.y, 6, tint.magpie, e.a, 480, 0.8) },
-    ping(e) { if (e.x !== undefined) sparks(e.x, e.y, 5, rgb('#a8ecff'), null, 340) },
-    plate(e, w) { const f = w.fighters.find((p) => p.id === e.id); if (f) { sparks(f.x, f.y, 9, rgb('#a8ecff'), null, 480); for (let i = 0; i < 3; i++) add('plate', f.x + rnd(-14, 14), f.y + rnd(-14, 14), { vx: rnd(-240, 240), vy: rnd(-380, -140), fall: 1100, spin: rnd(-14, 14), life: 0.8, s0: 0.7, s1: 0.5 }) } },
-    spawn(e, w) { const f = w.fighters.find((p) => p.id === e.id); if (!f) return; const k = pale[f.look]; prev.delete(f.id); add('beam', f.x, f.y - 70, { life: 0.4, s0: 4.4, s1: 0.4, turn: Math.PI / 2, tint: k, light: 0.8 }); add('ring', f.x, f.y, { life: 0.42, s0: 1.1, s1: 0.15, tint: k, light: 0.8 }); sparks(f.x, f.y, 10, k, -Math.PI / 2, 460, 0.9); anim(f).sv -= 7 },
-    scrap(e, w) { const f = w.fighters.find((p) => p.id === e.id); if (f && near(f.x, f.y)) add('ring', f.x, f.y, { life: 0.16, s0: 0.35, s1: 0.2, tint: GOLD, light: 0.7 }) },
-    grow(e, w) { const f = w.fighters.find((p) => p.id === e.id); if (!f || !near(f.x, f.y)) return; add('ring', f.x, f.y, { life: 0.5, s0: 0.2, s1: 1.4, tint: GOLD, light: 0.8 }); flashAt(f.x, f.y, 3, GOLD, 0.35); for (let i = 0; i < 14; i++) add('spark', f.x + rnd(-24, 24), f.y + 20, { vy: rnd(-420, -160), turn: -1.57, life: rnd(0.3, 0.6), s0: 0.6, s1: 0.1, tint: GOLD, light: 0.8 }); anim(f).sv -= 8; anim(f).happy = 1 },
-    take(e, w) { const f = w.fighters.find((p) => p.id === e.id); if (!f || !near(f.x, f.y)) return; const k = e.kind === 'gun' ? tint[e.type] : e.kind === 'oil' ? rgb('#7dffb8') : POWER[e.type]; add('ring', f.x, f.y, { life: 0.3, s0: 0.2, s1: 0.95, tint: k, light: 0.8 }); sparks(f.x, f.y, 12, k, -Math.PI / 2, 420, 1.4); anim(f).sv -= 4 },
+    }
+    drawBits(dt)
+    if (w.rising > 0) warn(w, L, RR, T, B)
+    meltFront(w, L, RR, B, dt)
+    for (const f of w.fighters) if (f !== focus && up(f) && shown(f.x, f.y, 60)) bar(f, recall(f), w, id, dt)
+    if (focus && up(focus)) bar(focus, recall(focus), w, id, dt)
+    drawWords(dt)
+    for (const q of w.offers) if (q.to === id && focus && up(focus)) {
+      // They fly out of the beaten robot, float along beside you, settle when you slow down, and light up when ready.
+      const left = CAN.choose - q.age, bob = Math.sin(t * 5) * 3, fly = Math.min(1, q.age / 0.35), from = loot.get(id), ready = q.set && q.arm <= 0, hx = q.set ? q.ax : focus.sx, hy = q.set ? q.ay : focus.sy
+      for (const n of [0, 1]) {
+        const ex = hx + (n ? q.rx || 88 : q.lx || -88), ey = hy - 6 + bob, u = 1 - (1 - fly) ** 3, x = from && u < 1 ? from.x + (ex - from.x) * u : ex, y = from && u < 1 ? from.y + (ey - from.y) * u - Math.sin(u * 3.1) * 50 : ey, p = PARTS[q.parts[n]]
+        g.globalAlpha = q.set ? 1 : 0.8; capsule(x, y, q.parts[n], (0.5 + 0.5 * u) * (ready ? left < 2 ? 1.05 + Math.sin(t * 14) * 0.06 : 1.05 : 0.9)); g.globalAlpha = 1
+        if (q.set && !ready) { g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 26, -1.57, -1.57 + 6.28 * (1 - q.arm / CAN.arm)); g.stroke() }
+        if (u < 1) continue
+        label(p.name, x, y + 38, 15, '#fff'); label(p.hint, x, y + 54, 13, PART_TONE[p.side]); if (!ready) continue
+        g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.globalAlpha = 0.8; g.beginPath(); g.arc(x, y, 27, -1.57, -1.57 + 6.28 * Math.max(0, left / CAN.choose)); g.stroke(); g.globalAlpha = 1
+        const d = n ? 1 : -1; g.fillStyle = '#fff'; for (const j of [0, 1]) { g.globalAlpha = (Math.sin(t * 9 - j * 1.4) + 1) / 2; g.beginPath(); g.moveTo(q.ax + d * (30 + j * 11), y - 7); g.lineTo(q.ax + d * (38 + j * 11), y); g.lineTo(q.ax + d * (30 + j * 11), y + 7); g.fill() } g.globalAlpha = 1
+      }
+    }
+    if (w.phase === 'count' && me && focus) { const y = focus.sy + 62 + Math.sin(t * 7) * 5; label('You', focus.sx, y, 24, MINE); poly(g, [[focus.sx - 11, y - 15], [focus.sx + 11, y - 15], [focus.sx, y - 28]], MINE, 3) }
+    // ---- edge marks: who is just off the screen, and which way ----
+    if (o.marks !== false && focus && up(focus) && w.phase === 'play') marks(w, focus)
+    if (lit > 0) { lit = Math.max(0, lit - dt * 3) }
   }
-  const POWER = { overclock: GOLD, shell: rgb('#7fd8ff'), feather: rgb('#ff9fb8'), mirror: rgb('#c9a8ff') }
-  const pads = new Map()
-  const nearestPad = (x, y) => map.pads.findIndex((p) => x > p.x - 30 && x < p.x + p.w + 30 && Math.abs(y - p.y) < 90)
-  function rustle(x, y, r, n) { for (const p of green) if (Math.abs(p.x - x) < r && Math.abs(p.y - y) < r) p.push = clamp(p.push + Math.sign(p.x - x || 1) * n * (1 - Math.abs(p.x - x) / r), -1.2, 1.2) }
-
-  // Called after each step of the match, with the positions from just before it.
-  function before(world) {
-    for (const f of world.fighters) { let p = prev.get(f.id); if (!p) prev.set(f.id, p = {}); p.x = f.x; p.y = f.y }
-    was.clear(); for (const s of world.shots) was.set(s.id, [s.x, s.y])
+  function remember(a, f, dt, w) {
+    a.scared = w.phase === 'play' && w.melt - f.y < 175 && w.melt - f.y > -40
+    if (a.scared && up(f) && shownNow(f) && Math.random() < dt * 9) bit({ kind: 'blob', x: f.x + R(14), y: f.y - 26, vx: R(120), vy: -90, g: 700, life: 0.35, r: 2.6, c: '#9fe8ff' })
+    a.stride += Math.abs(f.vx) * dt * 0.052; a.kick = Math.max(0, a.kick - dt * (a.kick * 14 + 20)); a.flash = Math.max(0, a.flash - dt); a.wince = Math.max(0, a.wince - dt); a.happy = Math.max(0, a.happy - dt); a.cross = Math.max(0, a.cross - dt); a.pop = Math.max(0, a.pop - dt); a.tabAge = (a.tabAge ?? 9) + dt
+    a.vsq += (-a.squash * 420 - a.vsq * 17) * dt; a.squash = clamp(a.squash + a.vsq * dt, -0.24, 0.3)
+    a.next -= dt; if (a.next < 0) { a.next = 1.8 + Math.random() * 3; a.blink = 0.12 } a.blink = Math.max(0, a.blink - dt)
   }
-  function after(world, events = world.events) { for (const e of events) on[e.k]?.(e, world) }
-
-  function resize(limit = 2) {
-    dpr = Math.min(limit, window.devicePixelRatio || 1) * sharp
-    const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr))
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-    const wide = w > h; cam.vh = wide ? 530 : (570 * h) / w; cam.vw = wide ? (530 * w) / h : 570
-    if (cam.vh > 1180) { cam.vw *= 1180 / cam.vh; cam.vh = 1180 }
-    if (cam.vw > 1240) { cam.vh *= 1240 / cam.vw; cam.vw = 1240 }
-    cam.vw *= cam.pull; cam.vh *= cam.pull
+  const shownNow = (f) => Math.abs(f.x - cam.x) < cam.w / 2 && Math.abs(f.y - cam.y) < cam.h / 2
+  const halo = (x, y, c, k) => { g.globalAlpha = k * (0.8 + 0.2 * Math.sin(t * 4 + x)); g.fillStyle = c; g.beginPath(); g.arc(x, y, 27, 0, 7); g.fill(); g.globalAlpha = 1 }
+  function capsule(x, y, part, k) { const c = PART_TONE[PARTS[part].side]; g.save(); g.translate(x, y); g.scale(k, k); put(g, pic('cap' + c, () => paint(56, 56, (q) => { q.globalAlpha = 0.3; disc(q, 0, 0, 27, c, 0); q.globalAlpha = 1; disc(q, 0, 0, 21, '#2a2550', 3); disc(q, 0, 0, 19, null, 0); q.strokeStyle = c; q.lineWidth = 3.4; q.beginPath(); q.arc(0, 0, 18.500, 0, 7); q.stroke() }))); g.scale(0.92, 0.92); put(g, robots.parts[part]); g.restore() }
+  const font = (n) => `${n}px Lilita, "Arial Black", sans-serif`
+  function label(text, x, y, size, c, a = 1) {
+    // Never smaller than 11 points on the glass, whatever the screen.
+    const least = 11 / (cam.scale * (cam.css || 1)); if (size < least) size = Math.min(22, Math.ceil(least))
+    const s = pic(`w${text}|${size}|${c}`, () => { const m = canvas(4, 4).getContext('2d'); m.font = font(size); const W = m.measureText(text).width + 14; return paint(W, size + 12, (q) => { q.font = font(size); q.textAlign = 'center'; q.textBaseline = 'middle'; q.lineWidth = size > 22 ? 7 : 5; q.strokeStyle = INK; q.strokeText(text, 0, 0); q.fillStyle = c; q.fillText(text, 0, 0) }) })
+    if (a < 1) g.globalAlpha = a; put(g, s, x, y); g.globalAlpha = 1
   }
-
-  const STILL = { x: 0, y: 0, pull: 1 }
-  function follow(world, dt, t, at) {
-    const f = world.fighters.find((p) => p.id === (at ?? me)) || world.fighters[0]
-    const p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t)
-    const wide = cam.vw > cam.vh, reach = f.gun === 'longneck' ? 0.24 : 0.13
-    const g = f.dead > 0 ? STILL : lean(cam.vw / cam.pull, cam.vh / cam.pull, x, y, world.fighters.filter((o) => o.team !== f.team && o.dead <= 0))
-    if (wide) cam.pull = lerp(cam.pull, g.pull, 1 - Math.exp(-dt * 2.6)); else cam.pull = 1
-    let tx = x + g.x + Math.cos(f.aim) * cam.vw * reach + f.vx * 0.1, ty = y + g.y + Math.sin(f.aim) * Math.min(cam.vh, cam.vw) * reach + f.vy * 0.07 + (wide ? 0 : cam.vh * 0.06)
-    if (f.dead > 0) { tx = f.x; ty = f.y }
-    tx = clamp(tx, cam.vw / 2, map.w - cam.vw / 2); ty = clamp(ty, cam.vh / 2 - (wide ? 0 : 60), map.h - cam.vh / 2 + (wide ? 0 : cam.vh * 0.27)) // held upright, the floor stays above the thumbs
-    if (cam.vw > map.w) tx = map.w / 2
-    if (cam.vh > map.h + (wide ? 190 : 400)) ty = map.h / 2
-    if (!cam.set) { cam.x = tx; cam.y = ty; cam.set = true }
-    const k = 1 - Math.exp(-dt * 6.5); cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k)
-    // never let the followed robot leave the middle of the picture
-    cam.x = clamp(cam.x, x - cam.vw * 0.34, x + cam.vw * 0.34); cam.y = clamp(cam.y, y - cam.vh * 0.32, y + cam.vh * 0.32)
+  function badge(f) { const c = CREWS[f.team % 3]; g.globalAlpha = 0.5; g.fillStyle = c.color; g.beginPath(); g.ellipse(f.x, f.y + 25, 27, 7, 0, 0, 7); g.fill(); g.globalAlpha = 1 }
+  // Health, and whose it is. Yours is always shown; theirs once hurt.
+  function bar(f, a, w, id, dt) {
+    const k = kit(f), now = f.hp / k.hp, own = f.id === id, x = f.sx, y = f.sy - (k.n.fuse || k.n.wire ? 56 : 46); a.bar = a.bar < now ? now : a.bar + (now - a.bar) * Math.min(1, dt * 5)
+    const mate = w.crews && !own && f.team === fighter(w, id)?.team, c = own ? (now < 0.35 && t * 5 % 2 < 1 ? '#fff' : '#7dffb8') : w.crews ? CREWS[f.team % 3].color : '#ff6b81', W = own ? 54 : 44
+    if (w.crews) mark(x - W / 2 - 12, y, CREWS[f.team % 3])
+    // The first time a rival comes near, it is introduced
+    if (!own && f.bot && id === me && w.phase === 'play') { let s = met.get(f.id); if (s === undefined && Math.abs(f.sx - cam.x) < cam.w * 0.42 && Math.abs(f.sy - cam.y) < cam.h * 0.42) met.set(f.id, s = t); if (s !== undefined && t - s < 2.4) { label(f.name, x, y - 28, 16, '#fff', 1); label(RIVALS[f.bot].line, x, y - 13, 12, '#ffe9b0', 0.95) } }
+    if (!own && now > 0.99 && !w.crews && w.crown !== f.id) { if (f.hurt > 6 && !(t - (met.get(f.id) ?? -9) < 2.4)) return label(f.name, x, y, 13, '#e6e2ff', 0.75) }
+    g.fillStyle = INK; g.beginPath(); g.roundRect(x - W / 2 - 2, y - 5, W + 4, 10, 4); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - W / 2, y - 3, W * clamp(a.bar, 0, 1), 6); g.fillStyle = c; g.fillRect(x - W / 2, y - 3, W * clamp(now, 0, 1), 6)
+    if (!own && id === me && fighter(w, me)?.nemesis === f.id) { g.save(); g.translate(x, y - 14 + Math.sin(t * 4) * 1.5); g.strokeStyle = INK; for (const [c, W] of [[INK, 7], ['#ff4f7b', 3]]) { g.strokeStyle = c; g.lineWidth = W; g.beginPath(); for (const q of [0, 1, 2, 3]) { const a = q * Math.PI / 2, u = Math.cos(a), v = Math.sin(a); g.moveTo(u * 3 - v * 8, v * 3 + u * 8); g.quadraticCurveTo(u * 3 - v * 3, v * 3 + u * 3, u * 8 - v * 3, v * 8 + u * 3) } g.stroke() } g.restore() } // who beat you last: an angry mark
+    if (w.crown === f.id && !f.out) { g.save(); g.translate(x, y - (own ? 14 : 15) + Math.sin(t * 4) * 1.5); poly(g, [[-13, 7], [-15, -7], [-6, 0], [0, -11], [6, 0], [15, -7], [13, 7]], '#ffd23f', 2.6); g.restore() }
+    else if (own) poly(g, [[x - 6, y - 15], [x + 6, y - 15], [x, y - 8]], MINE, 2)
+    if (own) { // the tank and the dashes, right where you look
+      if (f.fuel < 0.995) { g.fillStyle = INK; g.fillRect(x - W / 2 - 2, y + 6, W + 4, 6); g.fillStyle = f.fuel < 0.25 ? '#ff8a2a' : '#7ff0ff'; g.fillRect(x - W / 2, y + 7, W * f.fuel, 4) }
+      if (f.wind > 0) label('...', x, y - 14, 18, '#ff6fa8')
+    } else if (mate) label(f.name, x, y - 13, 12, '#e6e2ff', 0.8)
   }
-
-  function robot(world, f, t, dt) {
-    const a = anim(f), p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t), L = f.look
-    a.sv += (-a.squash * 260 - a.sv * 17) * dt; a.squash = clamp(a.squash + a.sv * dt, -0.32, 0.36)
-    a.lean = lerp(a.lean, clamp(f.vx / 1500, -0.3, 0.3) + (f.jet ? f.face * 0.05 : 0), 1 - Math.exp(-dt * 12))
-    a.aim = turnTo(a.aim, f.aim, 1 - Math.exp(-dt * 32)); a.kick *= Math.exp(-dt * 13); a.flash = Math.max(0, a.flash - dt * 9); a.hurt = Math.max(0, (a.hurt || 0) - dt); a.happy = Math.max(0, a.happy - dt); a.bar = Math.max(0, a.bar - dt); a.ghost = Math.max(0, a.ghost - dt)
-    a.blink -= dt; if (a.blink < -0.13) a.blink = rnd(1.6, 5)
-    if (f.ground) a.phase += Math.abs(f.vx) * dt * 0.052
-    if (f.dead > 0) return
-    rustle(x, y + 20, 34, Math.min(1, Math.abs(f.vx) / 345) * dt * 14)
-    const face = Math.cos(a.aim) < -0.02 ? -1 : Math.cos(a.aim) > 0.02 ? 1 : a.face; a.face = face
-    const running = f.ground && Math.abs(f.vx) > 30, bob = running ? Math.abs(Math.sin(a.phase)) * 3 : Math.sin(time * 3 + a.phase) * 0.8
-    const sq = a.squash, bx = 1 + sq * 0.8, by = 1 - sq, hide = f.safe > 0 && world.phase === 'play' ? (calm ? 0.65 : 0.55 + 0.35 * Math.sin(time * 22)) : 1, fl = a.flash * 0.9
-    const cy = y + BODY.h - (BODY.h + bob) * by, lean = a.lean, cos = Math.cos(lean), sin = Math.sin(lean)
-    const at = (px, py) => [x + px * bx * cos - py * by * sin, cy + px * bx * sin + py * by * cos]
-    if (a.ghost > 0 && Math.random() < 0.8) add('body' + L, x, cy - 8, { life: 0.16, s0: 1, s1: 0.95, a: 0.35, light: 0.6, flipX: face, turn: lean })
-    if (f.streak >= 3 || world.bounty === f.id) put('glow', x, cy, 1.5, 1.5, 0, ...GOLD, 0.32 + 0.1 * Math.sin(time * 6), 1)
-    else put('glow', x, cy, 1.15, 1.15, 0, ...(f.id === me ? pale[L] : color[L]), 0.17, 1)
-    // thruster pack and its flame
-    const [kx, ky] = at(-15 * face, 1)
-    if (f.jet) {
-      const s = rnd(0.75, 1.15), low = f.feather > 0
-      const c1 = low ? POWER.feather : rgb('#ff9a3d'); put('flame', kx, ky + 26 * s, 0.85, s, -lean * 1.6, ...c1, 0.95, 0.75); put('flame', kx, ky + 20 * s, 0.42, s * 0.7, -lean * 1.6, 1, 0.97, 0.8, 1, 0.6); put('glow', kx, ky + 24, 0.8, 0.8, 0, ...c1, 0.4, 1)
-      a.puff -= dt; if (a.puff < 0 && near(x, y)) { a.puff = 0.045; add('puff' + Math.floor(rnd(0, 3)), kx + rnd(-3, 3), ky + 34, { vx: f.vx * 0.1 + rnd(-24, 24), vy: rnd(60, 150), drag: 3, life: rnd(0.25, 0.5), s0: 0.16, s1: 0.5, a: 0.45, tint: low ? pale[7] : CREAM, spin: rnd(-3, 3) }) }
-    }
-    put('pack', kx, ky, face * bx, by, lean, 1, 1, 1, hide, 0, fl)
-    if (f.feather > 0) for (const s of [-1, 1]) { const flap = Math.sin(time * (f.jet ? 34 : 10)) * 0.5; put('leafbit', kx - face * 7, ky - 8 + s * 3, 1.7, 1.7, (face > 0 ? Math.PI : 0) + s * (0.5 + flap) , ...POWER.feather, 0.95) }
-    // feet
-    const step = (n) => { const h = a.phase + n * Math.PI; return running ? [Math.sin(h) * 9 * Math.sign(f.vx), Math.max(0, Math.cos(h)) * 6, Math.cos(h) * 0.35 * Math.sign(f.vx)] : f.ground ? [0, 0, 0] : [-f.vx * 0.012 - n * 2, -clamp(f.vy / 160, -3, 4) - 2 + n * 2, clamp(f.vx / 900, -0.5, 0.5)] }
-    const foot = (n) => { const [fx, up, r] = step(n), ox = n ? 7.5 : -7.5; const gx = x + ox * bx + fx, gy = y + BODY.h - 5 - up; put('foot', gx, gy, face, 1, r + (f.ground ? 0 : lean), 1, 1, 1, hide, 0, fl) }
-    foot(face > 0 ? 0 : 1)
-    // body and the big eye
-    const [ox, oy] = at(0, -8); put('body' + L, ox, oy, face * bx, by, lean, 1, 1, 1, hide, 0, fl)
-    const shut = a.blink < 0 || a.hurt > 0.12, lx = Math.cos(a.aim), ly = Math.sin(a.aim), [ex, ey] = at(lx * 4.2 + face * 1.6, -4 + ly * 3.2)
-    if (!shut) { put('glow', ex, ey, 0.34, 0.34, 0, ...pale[L], 0.5, 1); put('iris' + L, ex, ey, 1 + a.kick * 0.1, 1 + a.kick * 0.1, 0, 1, 1, 1, hide, 0, fl) }
-    const [qx, qy] = at(face * 1.6, -4)
-    if (shut) { put('lid', qx, qy, bx, by, lean, ...color[L], hide, 0, fl); put('lidline', qx, qy + 1, bx * 0.8, a.hurt > 0.12 ? 1.3 : 1, lean + (a.hurt > 0.12 ? 0.2 * face : 0), 1, 1, 1, hide, 0, fl) }
-    foot(face > 0 ? 1 : 0)
-    // gun, held out toward the aim
-    const lvl = f.scrap >= 14 ? 2 : f.scrap >= 6 ? 1 : 0, back = a.kick * 5.5, [gx, gy] = at(face * 5, 6), hx = gx + lx * (8 - back), hy = gy + ly * (8 - back), up = a.kick * 0.14 * -face
-    const hot = f.overclock > 0 ? 0.18 + 0.18 * Math.sin(time * 40) : 0
-    put((f.gun || 'popper') + lvl, hx, hy, 1, face, a.aim + up, 1, 1, 1, hide, 0, Math.max(fl, hot)); put('hand', hx - lx * 1, hy + 2, 1, 1, a.aim, 1, 1, 1, hide, 0, fl)
-    if (f.overclock > 0) { put('glow', hx + lx * 16, hy + ly * 16, 0.9, 0.9, 0, ...GOLD, 0.5, 1); if (Math.random() < 0.35) sparks(x + rnd(-16, 16), y + rnd(-20, 20), 1, GOLD, -1.57, 260, 0.6) }
-    if (f.shell > 0) { const left = Math.ceil(f.shell / POWERS.shell.plate); for (let i = 0; i < left; i++) { const q = time * 2.6 + (i * Math.PI * 2) / Math.max(left, 1), z = Math.sin(q); put('plate', x + Math.cos(q) * 31, cy + z * 9, 0.62 + 0.2 * z, 0.75 + 0.12 * z, Math.cos(q) * 0.25, 1, 1, 1, 0.95) } put('halo', x, cy, 1.25, 1.25, 0, ...POWER.shell, 0.4, 0.8) }
-    if (f.mirror > 0) { const v = 0.75 + 0.25 * Math.sin(time * 14); put('arc', x + lx * 34, cy + ly * 34, 1, 1, a.aim, ...POWER.mirror, v, 0.6) }
-    if (f.burn > 0) for (let i = 0; i < 2; i++) put('flame', x + rnd(-12, 12), cy + rnd(-20, 2), 0.7, -rnd(0.5, 0.9), rnd(-0.2, 0.2), 1, 0.55, 0.2, 0.8, 0.8)
-    if (world.bounty === f.id) { put('crown', x, cy - 45 + Math.sin(time * 4) * 2, 1, 1, Math.sin(time * 3) * 0.08); if (Math.random() < 0.08) add('dot', x + rnd(-16, 16), cy - 44, { life: 0.5, s0: 0.5, s1: 0, vy: -30, tint: GOLD, light: 0.8 }) }
-    f_at.set(f.id, [x, cy])
+  function mark(x, y, c) { g.fillStyle = c.color; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); if (c.mark === 'square') g.rect(x - 7, y - 7, 14, 14); else if (c.mark === 'disc') g.arc(x, y, 7.6, 0, 7); else { g.moveTo(x, y - 9); g.lineTo(x + 9, y + 7); g.lineTo(x - 9, y + 7); g.closePath() } g.fill(); g.stroke() }
+  // A Needle lining up is drawn for everybody. It is the warning.
+  function aimLine(map, f, w) { const k = 1 - f.wind / GUNS.needle.wind, c = Math.cos(f.aim), s = Math.sin(f.aim), hit = ray(map, f.x, f.y, c * 1150, s * 1150, 2, w.plates, f.team), d = 1150 * (hit ? hit.t : 1); g.strokeStyle = f.id === me ? '#ffe45c' : '#ff2f6a'; g.globalAlpha = 0.35 + 0.6 * k; g.lineWidth = 1.5 + 3 * k; g.beginPath(); g.moveTo(f.sx + c * 50, f.sy + s * 50); g.lineTo(f.sx + c * d, f.sy + s * d); g.stroke(); g.globalAlpha = 1 }
+  function guide(map, f, w) { // short dashes as far as the gun carries; for a lobbed shot, its curve
+    const k = kit(f), c = Math.cos(f.aim), s = Math.sin(f.aim); g.strokeStyle = MINE; g.lineWidth = 3; g.lineCap = 'round'
+    const dash = (x, y, dx, dy, a) => { g.globalAlpha = a; g.beginPath(); g.moveTo(x - dx * 5, y - dy * 5); g.lineTo(x + dx * 5, y + dy * 5); g.stroke() }
+    if (k.gravity) { let x = f.sx + c * 34, y = f.sy + s * 34, vx = c * k.speed, vy = s * k.speed; for (let i = 0; i < 34; i++) { const dt = 0.022, hit = ray(map, x, y, vx * dt, vy * dt, 6); if (hit) { g.globalAlpha = 0.9; disc(g, x, y, 6, '#ffe45c', 2.4); break } x += vx * dt; y += vy * dt; vy += k.gravity * dt; if (i % 2) { const v = Math.hypot(vx, vy) || 1; dash(x, y, vx / v, vy / v, 0.7 - i * 0.015) } } g.globalAlpha = 1; return }
+    const hit = ray(map, f.x, f.y - 2, c * k.reach, s * k.reach, 3), d = k.reach * (hit ? hit.t : 1)
+    for (let i = 60, n = 0; i < d; i += 26, n++) dash(f.sx + c * i, f.sy - 2 + s * i, c, s, 0.6 * (1 - i / k.reach * 0.75))
+    if (hit) { g.globalAlpha = 0.8; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(f.sx + c * d, f.sy + s * d, 5, 0, 7); g.stroke() }
+    if (hit && k.bounces > 0) { const dx = hit.nx ? -c : c, dy = hit.ny ? -s : s, x = f.sx + c * d, y = f.sy + s * d; for (let i = 20; i < 150; i += 26) dash(x + dx * i, y + dy * i, dx, dy, 0.5 * (1 - i / 170)) }
+    g.globalAlpha = 1
   }
-  const f_at = new Map()
-
-  function overlay(world, f) {
-    const at = f_at.get(f.id); if (!at || f.dead > 0) return
-    const [x, y] = at, top = y - (world.bounty === f.id ? 66 : 44), mine = f.id === me, mate = f.id === friend
-    if (me && !mine) put('tag' + f.id, x, top - 11, 0.92, 0.92, 0, 1, 1, 1, mate ? 1 : 0.86)
-    if (mine ? f.hp < BODY.hp : f.hp < BODY.hp || anim(f).bar > 0) { const w = 38, n = clamp(f.hp / BODY.hp, 0, 1), k = mine || mate ? rgb('#7dffb8') : n < 0.35 ? rgb('#ff5a5f') : rgb('#ffb347'); put('block', x, top + 2, (w + 4) / 8, 8.4 / 8, 0, 0.07, 0.12, 0.17, 0.85); put('block', x - (w * (1 - n)) / 2, top + 2, (w * n) / 8, 4.6 / 8, 0, ...k, 1) }
-    // fuel beside the player, only while it matters
-    if (mine && f.fuel < 0.98) { const h = 34, n = clamp(f.fuel, 0, 1), k = n < 0.25 ? rgb('#ff5a5f') : rgb('#7ff0ff'); put('block', x - 31, y + 2, 7 / 8, (h + 4) / 8, 0, 0.07, 0.12, 0.17, 0.7); put('block', x - 31, y + 2 + (h * (1 - n)) / 2, 3.6 / 8, (h * n) / 8, 0, ...k, 0.95) }
+  function marks(w, f) {
+    const near = w.fighters.filter((e) => e !== f && up(e) && foes(e, f)).map((e) => [Math.hypot(e.x - f.x, e.y - f.y), e]).filter(([d]) => d < 1300).sort((a, b) => a[0] - b[0]).slice(0, 3), px = 30 * Math.min(1.300, (cam.css ? 1 / cam.css : 1) / cam.scale)
+    const list = near.map(([d, e]) => ({ x: e.sx, y: e.sy, e, k: 1 - d / 1700 })), king = w.fighters.find((e) => e.id === w.crown && e !== f && up(e))
+    if (king && !list.some((m) => m.e === king)) list.push({ x: king.sx, y: king.sy, e: king, k: 1 })
+    for (const c of w.crates) if (c.chute && Math.hypot(c.x - f.x, c.y - f.y) < 1500) list.push({ x: c.x, y: c.y, box: true, k: 1 })
+    for (const m of list) {
+      const dx = m.x - cam.x, dy = m.y - cam.y, unit = 1 / (cam.scale * (cam.css || 1)), hx = cam.w / 2 - 34, hy = cam.h / 2 - (dy < 0 ? Math.max(40, 84 * unit) : 40); // below the faces at the top
+      if (Math.abs(dx) < cam.w / 2 - 6 && Math.abs(dy) < cam.h / 2 - 2) continue
+      const k = Math.min(hx / Math.abs(dx || 1), hy / Math.abs(dy || 1)), x = cam.x + dx * k, y = cam.y + dy * k, a = Math.atan2(dy, dx)
+      g.save(); g.translate(x, y); g.globalAlpha = 0.55 + 0.45 * m.k; g.rotate(a); poly(g, [[25, 0], [14, -9], [14, 9]], m.box || m.e?.id === w.crown ? '#ffc93c' : w.crews ? CREWS[m.e.team % 3].color : '#ff6b81', 2.4); g.rotate(-a); disc(g, 0, 0, 16, '#2a2550', 2.4); g.scale(0.5, 0.5); if (m.box) put(g, things.crate); else put(g, robots.dressed(m.e.look, m.e.color), 0, 6); if (m.e?.id === w.crown) poly(g, [[-17, -22], [-20, -44], [-8, -33], [0, -50], [8, -33], [20, -44], [17, -22]], '#ffd23f', 4); g.restore()
+    }
+    g.globalAlpha = 1
   }
-
-  function draw(world, t = 1, dt = 1 / 60, opt = {}) {
-    if (!gl.ok()) return
-    dt = Math.min(dt, 0.05); time += dt; resize(); follow(world, dt, t, opt.watch)
-    // Render through the exact same camera that maps a pointer to a world point.
-    const { x: cx, y: cy, vw, vh } = cam
-    gl.begin(canvas.width, canvas.height, 0.1, 0.17, 0.23); gl.look(cx, cy, vw, vh)
-    // backdrop in two depths
-    for (const [v, slow, a] of [[0, 0.16, 1], [0.5, 0.42, 1]]) {
-      const h = Math.max(vh + (map.h + 190 - vh) * slow + 40, (vw + Math.max(0, map.w - vw) * slow + 40) / 2)
-      gl.quad(2, 0, v + 0.001, 1, v + 0.499, cx + (map.w / 2 - cx) * slow, cy + (map.h / 2 - cy) * slow, h * 2, h, 0, 1, 1, 1, a, 0, 0)
-    }
-    const overdrive = world.phase === 'play' && world.left < 30
-    if (overdrive) put('block', cx, cy, vw / 8, vh / 8, 0, 1, 0.25, 0.2, calm ? 0.09 : 0.09 + 0.04 * Math.sin(time * 6), 0.5)
-    // floating dust in the light
-    for (let i = 0; i < 26; i++) { const s = i * 97.13, x = ((s * 13 + time * (6 + (i % 5) * 3)) % (vw + 60)) - vw / 2 - 30, y = ((s * 7 + Math.sin(time * 0.4 + i) * 22 - time * (3 + (i % 3) * 2)) % (vh + 60) + vh + 60) % (vh + 60) - vh / 2 - 30; put('wisp', cx + x, cy + y, 0.18 + (i % 4) * 0.07, undefined, 0, 1, 0.92, 0.7, 0.3 + 0.2 * Math.sin(time + i), 0.8) }
-    for (let i = 0; i < map.pads.length; i++) { // toadstools
-      const p = map.pads[i], hit = Math.max(0, (pads.get(i) || 0) - dt * 1.7); pads.set(i, hit)
-      const w = Math.sin(hit * 20) * hit * 0.4 + Math.sin(time * 2 + i) * 0.02; put('stalk', p.x + p.w / 2, p.y + 4, 1, 1 - w * 0.4); put('cap', p.x + p.w / 2, p.y + 3 + w * 9, 1 + w * 0.5, 1 - w * 0.8)
-    }
-    gl.quad(1, 0, 0, 1, 1, map.w / 2, map.h / 2, map.w, map.h, 0, 1, 1, 1, 1, 0, 0)
-    // under the floor: more brick, darker the deeper it goes
-    for (let i = 0; i < 8 && cy + vh / 2 > map.h + i * 60; i++) { const v = 0.62 * 0.8 ** i; gl.quad(1, 0, (map.h - 60) / map.h, 1, 0.9995, map.w / 2, map.h + 30 + i * 60, map.w, 60, 0, v, v, v, 1, 0, 0) }
-    const wind = Math.sin(time * 1.3) * 0.05
-    const plant = (p) => { if (Math.abs(p.x - cx) > vw / 2 + 40 || Math.abs(p.y - 20 - cy) > vh / 2 + 50) return; const s = atlas.get(p.name), a = wind + Math.sin(time * 2.1 + p.seed) * 0.045 + p.push * 0.6, h = (s.h * p.size) / 2; put(p.name, p.x + Math.sin(a) * h, p.y - Math.cos(a) * h, p.size * p.flip, p.size, a) }
-    for (const p of green) { p.push *= Math.exp(-dt * 3.2); if (!p.front) plant(p) }
-
-    // things to pick up
-    for (const [x, y] of map.powers) if (Math.abs(x - cx) < vw / 2 + 40) put('cradle', x, y + 24, 0.8, 0.8)
-    for (const i of world.items) {
-      const y = i.y + Math.sin(time * 3 + i.id) * 3 - 2, k = i.kind === 'gun' ? tint[i.type] : i.kind === 'oil' ? rgb('#7dffb8') : POWER[i.type], end = i.life < 4 && i.life > 0 ? 0.55 + 0.45 * Math.sin(time * 16) : 1
-      put('glow', i.x, y, 1.25 + Math.sin(time * 4 + i.id) * 0.1, undefined, 0, ...k, 0.55 * end, 1); if (i.kind !== 'oil') put('beam', i.x, y - 44, 1.6, 1.8, Math.PI / 2, ...k, 0.2 * end, 1)
-      if (i.kind === 'gun') { put('halo', i.x, y, 0.95, 0.95, 0, ...k, 0.55 * end, 0.5); put(i.type + '0', i.x - (i.type === 'longneck' ? 12 : 8), y, 0.95, 0.95, -0.22 + Math.sin(time * 2) * 0.05, 1, 1, 1, end) } else put(i.kind === 'oil' ? 'oil' : 'power-' + i.type, i.x, y, 0.95, 0.95, Math.sin(time * 2 + i.id) * 0.08, 1, 1, 1, end)
-    }
-    for (const s of world.scraps) { put('glow', s.x, s.y, 0.35, 0.35, 0, ...GOLD, 0.35, 1); put('scrap' + (s.id % 3 || 0), s.x, s.y, 0.9 * (s.life < 2 && Math.sin(time * 20) < 0 ? 0.6 : 1), undefined, time * 3 + s.x * 0.05) }
-
-    for (const f of world.fighters) if (f.id !== me) robot(world, f, t, dt)
-    const mine = world.fighters.find((f) => f.id === me); if (mine) { aimLine(world, mine, t, opt.aim); robot(world, mine, t, dt) }
-
-    for (const s of world.shots) {
-      const w = was.get(s.id), x = w ? lerp(w[0], s.x, t) : s.x, y = w ? lerp(w[1], s.y, t) : s.y, v = Math.hypot(s.vx, s.vy), a = Math.atan2(s.vy, s.vx), k = tint[s.kind === 'drip' ? 'kettle' : s.kind] || CREAM, lv = 1 + (s.level || 0) * 0.14
-      if (Math.abs(x - cx) > vw / 2 + 60 || Math.abs(y - cy) > vh / 2 + 60) continue
-      put('glow', x, y, s.kind === 'popper' || s.kind === 'rattler' || s.kind === 'bellows' ? 0.5 : 0.85, undefined, 0, ...k, 0.55, 1)
-      if (s.kind === 'bomb') { const beat = s.life < 0.5 && Math.sin(time * 50) > 0 ? 0.7 : 0; put('bomb', x, y, 1, 1, time * 6, 1, 1, 1, 1, 0, beat); continue }
-      const tail = Math.min(v * 0.028, 90) / 44; put('spark', x - Math.cos(a) * tail * 21, y - Math.sin(a) * tail * 21, tail, s.kind === 'longneck' ? 1.8 : 1.1, a, ...k, 0.6, 0.8)
-      const spin = s.kind === 'kettle' || s.kind === 'magpie'; put(s.kind === 'drip' ? 'shot-bellows' : 'shot-' + s.kind, x, y, lv * (s.kind === 'drip' ? 1.2 : 1), undefined, spin ? time * 16 : a)
-    }
-
-    // loose bits
-    for (const b of bits) {
-      b.age += dt; if (b.age >= b.life) continue
-      const d = Math.exp(-b.drag * dt); b.vx *= d; b.vy = b.vy * d + b.fall * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.turn += b.spin * dt
-      if (b.bounce) { const s = inside(b.x, b.y); if (s) { if (b.y - s.y < 26 && b.vy > 0) { b.y = s.y; b.vy *= -0.42; b.vx *= 0.7; b.spin *= 0.6; if (Math.abs(b.vy) < 40) b.vy = 0 } else { b.x -= b.vx * dt; b.vx *= -0.5 } } }
-      const n = b.age / b.life, s = lerp(b.s0, b.s1, 1 - (1 - n) * (1 - n)), a = b.a * (b.fade ? clamp((1 - n) / b.fade, 0, 1) : 1 - n * n)
-      put(b.name, b.x, b.y, s * b.sx * (b.flipX || 1), s, b.follow ? Math.atan2(b.vy, b.vx) : b.turn, b.tint[0], b.tint[1], b.tint[2], a, b.light)
-    }
-    keep(bits, (b) => b.age < b.life)
-    for (const p of green) if (p.front) plant(p)
-    for (const f of world.fighters) overlay(world, f)
-    for (const n of words) { // how much my hits did
-      n.age += dt; n.pop *= Math.exp(-dt * 14); const s = (0.72 + Math.min(n.n, 90) / 130) * (1 + n.pop * 0.7), txt = String(Math.max(1, Math.round(n.n))), y = n.y - 34 * (1 - Math.exp(-n.age * 5)), a = clamp((0.75 - n.age) * 4, 0, 1), k = n.n >= 50 ? rgb('#ff6f7a') : n.n >= 24 ? GOLD : WHITE
-      for (let i = 0; i < txt.length; i++) put('n' + txt[i], n.x + n.side + (i - (txt.length - 1) / 2) * 12.5 * s, y, s, s, 0, ...k, a)
-    }
-    keep(words, (n) => n.age < 0.75)
-    pointers(world, cx, cy, vw, vh)
-    gl.end()
+  function drawBits(dt) {
+    bits = bits.filter((b) => {
+      b.age += dt; if (b.age >= b.life) return false
+      b.vy += b.g * dt; if (b.drag) { b.vx *= 1 - b.drag * dt; b.vy *= 1 - b.drag * dt } b.x += b.vx * dt; b.y += b.vy * dt; const k = 1 - b.age / b.life
+      if (b.kind === 'spark') { g.strokeStyle = b.c; g.lineWidth = b.r * k + 0.6; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x - b.vx * 0.03, b.y - b.vy * 0.03); g.stroke() }
+      else if (b.kind === 'puff') { const r = b.r * (0.6 + 0.8 * (1 - k)); g.globalAlpha = k * 0.6; g.drawImage(puff[b.k].c, b.x - r, b.y - r, r * 2, r * 2); g.globalAlpha = 1 }
+      else if (b.kind === 'chunk') { g.save(); g.translate(b.x, b.y); g.rotate(b.age * b.spin); const r = b.r * Math.min(1, k * 3); g.fillStyle = INK; g.fillRect(-r / 2 - 2, -r / 2.6 - 2, r + 4, r / 1.3 + 4); g.fillStyle = b.c; g.fillRect(-r / 2, -r / 2.6, r, r / 1.3); g.restore() }
+      else if (b.kind === 'case') { g.save(); g.translate(b.x, b.y); g.rotate(b.age * b.spin); g.fillStyle = b.c; g.fillRect(-3, -1.500, 6, 3); g.restore() }
+      else if (b.kind === 'flash') { const r = b.r * (0.75 + 0.4 * k); if (!calm || b.r < 40) { g.save(); g.translate(b.x, b.y); g.rotate(b.a + b.age * 9); g.scale(r / 32, r / 32); put(g, star); g.restore() } if (!calm) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.6; g.drawImage(glow.c, b.x - r * 2, b.y - r * 2, r * 4, r * 4); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over' } }
+      else if (b.kind === 'streak') { g.globalAlpha = k * 0.7; g.strokeStyle = b.c; g.lineWidth = 3; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x - Math.cos(b.a) * b.r, b.y - Math.sin(b.a) * b.r); g.stroke(); g.globalAlpha = 1 }
+      else if (b.kind === 'blob') { disc(g, b.x, b.y, b.r * (0.5 + k * 0.5), b.c, 0) }
+      else if (b.kind === 'home') { const u = 1 - k; put(g, robots.parts[b.part], b.x + (b.to.x - b.x) * u, b.y + (b.to.y - b.y) * u) }
+      else if (b.kind === 'part') { g.save(); g.translate(b.x, b.y); g.rotate(b.age * b.spin); g.globalAlpha = Math.min(1, k * 2); put(g, robots.parts[b.part]); g.restore(); g.globalAlpha = 1 }
+      else if (b.kind === 'zap') { g.strokeStyle = '#ffe95c'; g.lineWidth = 4 * k + 1; g.beginPath(); g.moveTo(b.x, b.y); for (let i = 1; i < 5; i++) g.lineTo(b.x + (b.x2 - b.x) * i / 5 + R(13), b.y + (b.y2 - b.y) * i / 5 + R(13)); g.lineTo(b.x2, b.y2); g.stroke() }
+      return true
+    })
+    rings = rings.filter((r) => { r.age += dt; const k = r.age / r.life; if (k >= 1) return false; g.globalAlpha = 1 - k * k; g.strokeStyle = r.c; g.lineWidth = r.w * (1 - k) + 1; g.beginPath(); g.arc(r.x, r.y, r.r + (r.to - r.r) * (1 - (1 - k) ** 2), 0, 7); g.stroke(); g.globalAlpha = 1; return true })
   }
-
-  function aimLine(world, f, t, aiming) {
-    if (f.dead > 0 || !aiming) return
-    const p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t), c = Math.cos(f.aim), s = Math.sin(f.aim), k = tint[f.gun || 'popper'], far = Math.min(GUNS[f.gun || 'popper'].reach, 520)
-    if (GUNS[f.gun]?.bounces) {
-      traceBank(world.map, f.gun, x, y, f.aim, (px, py, leg) => {
-        const bank = leg === 'bank', scale = bank ? 1.42 : leg === 'exit' ? 0.59 : 0.7
-        put('dot', px, py, scale * 1.65, scale * 1.65, 0, 0.06, 0.08, 0.15, 0.8)
-        put('dot', px, py, scale, scale, 0, ...(leg === 'aim' ? CREAM : k), 0.95, 0.14)
-        if (bank) put('ring', px, py, 0.18, 0.18, 0, ...CREAM, 0.96)
-      })
-      return
-    }
-    let end = far; for (let d = 40; d < far; d += 12) if (inside(x + c * d, y + s * d)) { end = d; break }
-    if (f.gun === 'longneck') put('beam', x + c * (end / 2 + 20), y + s * (end / 2 + 20), (end - 40) / 64, 0.3, f.aim, ...k, 0.7, 1)
-    else for (let d = 62; d < end; d += 26) put('dot', x + c * d, y + s * d, 0.42, 0.42, 0, 1, 1, 1, 0.55 * (1 - d / far) + 0.08, 0.3)
+  function drawWords(dt) { words = words.filter((w) => { w.age += dt; if (w.age > w.life) return false; w.y += w.vy * dt * (1 - w.age / w.life); const pop = w.age < 0.08 ? 0.6 + w.age * 7.500 : 1; g.save(); g.translate(w.x, w.y); g.scale(pop, pop); label(w.text, 0, 0, Math.round(w.size / 3) * 3, w.c, Math.min(1, (w.life - w.age) * 5)); g.restore(); return true }) }
+  // Before the melt climbs, red light sweeps the walls and a line shows how high it will come.
+  function warn(w, L, RR, T, B) {
+    const soon = w.rising > RULES.rise, y = meltAfter(w.surge)
+    if (soon && !calm) { const at = (t * 0.8) % 1 * 1.6 - 0.3, W = (RR - L) * 0.8; g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 7); g.drawImage(beacon, L + (RR - L) * at - W / 2, T, W, B - T); g.globalAlpha = 1 }
+    if (y > T && y < B) { g.strokeStyle = '#ffd04a'; g.lineWidth = 4; g.globalAlpha = 0.55 + 0.4 * Math.sin(t * 9); g.setLineDash([22, 14]); g.lineDashOffset = -t * 60; g.beginPath(); g.moveTo(L, y); g.lineTo(RR, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; label('The melt comes up to here', L + 20 + Math.max(150, cam.w * 0.2), y - 14, 13, '#ffd04a') }
   }
-  function pointers(world, cx, cy, vw, vh) { // who is just outside the picture: a friend, the leader, and the two nearest rivals
-    const f = world.fighters.find((p) => p.id === me); if (!f) return
-    const out = [], wide = vw > vh, edgeX = vw / 2 - 34, edgeY = vh / 2 - 34
-    for (const o of world.fighters) {
-      if (o.id === me || o.dead > 0 || (Math.abs(o.x - cx) < vw / 2 - 6 && Math.abs(o.y - cy) < vh / 2 - 6)) continue
-      out.push([Math.hypot(o.x - f.x, o.y - f.y), o])
-    }
-    let rivals = 0
-    for (const [far, o] of out.sort((a, b) => a[0] - b[0])) {
-      const mate = o.id === friend, lead = o.id === world.bounty
-      if (!mate && !lead && ++rivals > 2) continue
-      const dx = o.x - cx, dy = o.y - cy, k = mate ? rgb('#7dffb8') : lead ? GOLD : color[o.look], s = 1.7 - 0.75 * clamp((far - 250) / 900, 0, 1)
-      // Sideways, the thumbs rest in the two lower corners, so an arrow never sits there.
-      const x = cx + clamp(dx, -edgeX, edgeX), low = wide && Math.abs(x - cx) > vw * 0.26 ? vh * 0.06 : edgeY, y = cy + clamp(dy, -edgeY, low)
-      put('arrow', x, y, s, s, Math.atan2(o.y - y, o.x - x), ...k, 1)
-    }
+  function meltFront(w, L, RR, B, dt) {
+    const y = w.melt; if (y > B + 160) return
+    g.globalAlpha = w.rising > 0 ? 0.9 : 0.62; g.drawImage(steamGrad, L, y - 170, RR - L, 172); g.globalAlpha = 1
+    if (y > B + 20) return
+    const wave = (x) => Math.sin(x * 0.013 + t * 1.7) * 5 + Math.sin(x * 0.031 - t * 2.3) * 3
+    g.save(); g.beginPath(); g.moveTo(L, B + 10); for (let x = L; x <= RR + 26; x += 26) g.lineTo(x, y + wave(x)); g.lineTo(RR + 26, B + 10); g.closePath(); g.clip(); g.drawImage(meltGrad, L, y - 9, RR - L + 26, 260); if (B > y + 250) { g.fillStyle = '#c22a3a'; g.fillRect(L, y + 249, RR - L + 26, B - y) }
+    g.fillStyle = 'rgba(160,40,40,.4)'; for (let i = 0; i < 9; i++) { const x = L + ((i * 197 + t * 14 * (i % 2 ? 1 : -0.6)) % (RR - L) + (RR - L)) % (RR - L), yy = y + 30 + (i % 4) * 26; g.beginPath(); g.ellipse(x, yy, 34 + (i % 3) * 16, 6, 0, 0, 7); g.fill() } g.restore()
+    g.strokeStyle = '#fffbe0'; g.lineWidth = 4; g.beginPath(); for (let x = L; x <= RR + 26; x += 26) g.lineTo(x, y + wave(x)); g.stroke()
+    if (Math.random() < dt * (w.rising > 0 ? 26 : 9)) bit({ kind: 'blob', x: L + Math.random() * (RR - L), y: y + 2, vx: R(30), vy: -60 - Math.random() * 190, g: 420, life: 0.8, r: 2 + Math.random() * 4, c: Math.random() < 0.5 ? '#ffd04a' : '#ff8a2a' })
   }
-  // Which way a point on the screen lies from a robot, for the mouse.
-  const toWorld = (px, py) => [cam.x + (px / canvas.clientWidth - 0.5) * cam.vw, cam.y + (py / canvas.clientHeight - 0.5) * cam.vh]
-  const toScreen = (x, y) => [((x - cam.x) / cam.vw + 0.5) * canvas.clientWidth, ((y - cam.y) / cam.vh + 0.5) * canvas.clientHeight]
-  return { reset, before, after, draw, resize, toWorld, toScreen, cam, atlas, get stats() { return gl.stats }, soften: (n) => { sharp = n }, calmer: (v) => { calm = v }, get sharp() { return sharp }, count: () => bits.length }
+  return {
+    party(w, id) { for (const f of w.fighters) if (id ? f.id === id : !f.out) for (let i = 0; i < 60; i++) bit({ kind: 'chunk', x: f.x + R(60), y: f.y - 30, vx: R(420), vy: -260 - Math.random() * 520, g: 620, life: 1.6 + Math.random() * 1.2, r: 6 + Math.random() * 6, c: ['#ffd23f', '#7dffb8', '#7ff0ff', '#ff6fa8', '#fff'][i % 5], spin: R(14) }) },
+    cam, before, after, draw, reset, resize, robots, looks: LOOKS,
+    toScreen: (x, y) => [((x - cam.x) * cam.scale + cw / 2) * (cam.css || 1), ((y - cam.y) * cam.scale + ch / 2) * (cam.css || 1)],
+    calmer(v) { calm = v }, get sharp() { return sharp }, soften(v) { sharp = v; resize() },
+    get counts() { return { bits: bits.length, words: words.length, pics: pics.size } },
+  }
 }

@@ -28,12 +28,12 @@ npm ci --ignore-scripts
 PORT=4481 npm run dev
 ```
 
-Use that port for browser tests, for example `node tools/play.mjs chromium wide http://127.0.0.1:4481/`. Check the new page after a merge. A rollback is a pull request that reverts the source change and rebuilds the page.
+Open `http://127.0.0.1:4481/` to try it. Check the new page after a merge. A rollback is a pull request that reverts the source change and rebuilds the page.
 
 ## What we look for
 
 * A new player understands the screen at once, on a phone, with two thumbs.
-* You can see, hear and feel what a gun or power-up does.
+* You can see, hear and feel what a gun or a part does.
 * Standing still loses.
 * Art and sound are our own. Do not add kits, or copy another game's names, characters, levels or look.
 

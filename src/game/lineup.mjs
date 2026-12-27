@@ -1,17 +1,14 @@
 import { RIVALS, RIVAL_IDS } from '../sim/bots.mjs'
-// Which body each named rival wears.
-export const RIVAL_LOOK = { rivet: 2, dot: 3, gasket: 4, pip: 5, klaxon: 6, moth: 7 }
-const LOOK_COUNT = 8
-
-// Who turns up. `people` = [{ name, look }], one or two of them; `rivals` = this phone's record, { id: [beat, lost] }.
-// A rival who shares a player's body stays home. The rivals who beat you most are always there.
-export function lineup(people, { sides = 'free', rivals = {}, seed = 1 } = {}) {
-  const taken = new Set(), players = []
-  people.forEach((p, i) => { let look = p.look; while (taken.has(look)) look = (look + 1) % LOOK_COUNT; taken.add(look); players.push({ id: 'ab'[i], name: p.name, look, bot: null, team: sides === 'team' ? 0 : i }) })
-  const grudge = (id) => { const [beat, lost] = rivals[id] || [0, 0]; return lost - beat }
-  const free = RIVAL_IDS.filter((id) => !taken.has(RIVAL_LOOK[id]))
-  const luck = (id) => ((RIVAL_IDS.indexOf(id) + 1) * 7919 * (seed % 997 + 3)) % 101 / 100
-  const come = free.sort((a, b) => Math.sign(grudge(b)) - Math.sign(grudge(a)) || luck(b) - luck(a)).slice(0, 6 - players.length)
-  come.forEach((id, i) => players.push({ id: 'cdefg'[i], name: RIVALS[id].name, look: RIVAL_LOOK[id], bot: id, team: sides === 'team' ? 1 + (i >> 1) : 2 + i }))
+import { RULES } from '../sim/config.mjs'
+import { CREWS, LOOKS } from '../render/art.mjs'
+export const CREW = 3, SEATS = 'abcdefghij'
+// Who turns up. `people` = [{ name, look, color }]. Every rival is a robot of its own; one that a player has taken stays home.
+export function lineup(people, { crews = false } = {}) {
+  const taken = new Set(), players = [], many = crews ? CREW * 3 : RULES.robots
+  people.forEach((p, i) => { let look = p.look; while (taken.has(look)) look = (look + 1) % LOOKS.length; taken.add(look); players.push({ id: SEATS[i], name: p.name || LOOKS[look].name, look, color: p.color || null, bot: null, team: crews ? 0 : i }) })
+  const free = RIVAL_IDS.map((id, look) => ({ id, look })).filter((r) => !taken.has(r.look)).slice(0, many - players.length)
+  free.forEach((r, i) => players.push({ id: SEATS[players.length], name: RIVALS[r.id].name, look: r.look, color: null, bot: r.id, team: 0 }))
+  if (crews) { let next = players.filter((p) => !p.bot).length; players.forEach((p) => { if (p.bot) p.team = Math.floor(next++ / CREW) }) } else players.forEach((p, i) => { p.team = i })
+  if (crews) for (const p of players) p.color = CREWS[p.team % 3].color // a crew is one colour, whatever paint you own
   return players
 }

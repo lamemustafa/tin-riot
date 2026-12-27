@@ -28,55 +28,59 @@ export function make(seconds, fn, { peak = .8, drive = 1, seed = 7, echo = null 
 }
 
 export const VOICES = {
-  // guns
-  popper: () => { const a = slide(1150, 210, .018), f = filter(); return make(.13, (t, n) => a(t) * fall(t, .03) + f(n(), 3800, 1.2).band * fall(t, .008) * 1.6, { drive: 1.7, peak: .62 }) },
-  rattler: () => { const a = slide(520, 120, .012), f = filter(), c = tin(980, CAN, .02); return make(.1, (t, n) => a(t) * fall(t, .022) + f(n(), 2500, 1.4).band * fall(t, .014) * 1.7 + c(t) * .35, { drive: 1.8, peak: .5 }) },
-  bellows: () => { const a = slide(210, 44, .045), f = filter(), g = filter(); return make(.42, (t, n) => { const x = n(); return a(t) * fall(t, .1) * 1.3 + f(x, 240 + 3600 * fall(t, .06), .9).low * fall(t, .08) * 1.8 + g(x, 900, 1.8).band * fall(t - .05, .1) * .5 }, { drive: 2.1, peak: .85 }) },
-  longneck: () => { const a = slide(2600, 190, .02), b = slide(160, 40, .05), f = filter(), g = filter(); return make(.85, (t, n) => { const x = n(); return x * fall(t, .005) * 1.4 + a(t) * fall(t, .035) + b(t) * fall(t, .1) * 1.2 + f(x, 300 + 5200 * fall(t, .07), .7).low * fall(t, .1) + g(x, 1300, .8).band * fall(t - .09, .2) * .35 }, { drive: 2, peak: .9, echo: [.137, .28] }) },
-  kettle: () => { const a = slide(440, 84, .05), f = filter(), w = tone(2350); return make(.3, (t, n) => a(t) * fall(t, .085) * 1.3 + f(n(), 700 + 900 * fall(t, .05), 1.6).band * fall(t, .06) + w(1 + t) * rise(t, .04) * fall(t - .04, .05) * .12, { drive: 1.6, peak: .72 }) },
-  magpie: () => { const c = tin(1240, [1, 1.5, 2.24, 3.36], .09), z = slide(2400, 700, .05), f = filter(); return make(.32, (t, n) => c(t) * .8 + z(t) * fall(t, .04) * .5 + f(n(), 5200, 1.5).band * fall(t, .02), { drive: 1.4, peak: .58 }) },
-  // the arena
-  burst: () => { const a = slide(150, 30, .09), f = filter(), g = filter(); let grit = 0; return make(1.05, (t, n) => { const x = n(); if (n() > .9965 - fall(t, .3) * .02) grit = 1; grit *= .985; return a(t) * fall(t, .2) * 1.7 + f(x, 110 + 3400 * fall(t, .1), .7).low * fall(t, .2) * 1.9 + g(x, 1900, .9).high * grit * fall(t, .3) * .35 }, { drive: 2.6, peak: .95 }) },
-  crash: () => { const c = tin(410, CAN, .13), d = tin(655, CAN, .1), f = filter(), a = slide(260, 60, .03); return make(.6, (t, n) => c(t) + d(t - .035) * .7 + a(t) * fall(t, .07) + f(n(), 2600, .9).band * fall(t, .05) * 1.2, { drive: 1.9, peak: .75, echo: [.071, .3] }) },
-  wall: () => { const c = tin(1900, CAN, .012), f = filter(); return make(.05, (t, n) => c(t) * .6 + f(n(), 3200, 1).band * fall(t, .007), { peak: .3 }) },
-  bounce: () => { const c = tin(1560, CAN, .05); return make(.16, (t) => c(t), { peak: .36 }) },
-  clunk: () => { const c = tin(330, CAN, .05), a = slide(240, 90, .02); return make(.18, (t) => c(t) * .7 + a(t) * fall(t, .04), { drive: 1.4, peak: .5 }) },
+  // guns: each one has its own weight, so a player knows by ear what is firing
+  tapper: () => { const a = slide(980, 190, .016), f = filter(); return make(.13, (t, n) => a(t) * fall(t, .032) + f(n(), 3400, 1.2).band * fall(t, .009) * 1.8, { drive: 1.9, peak: .6 }) },
+  stitcher: () => { const a = slide(620, 150, .012), f = filter(), c = tin(1180, CAN, .016); return make(.09, (t, n) => a(t) * fall(t, .02) + f(n(), 3100, 1.5).band * fall(t, .012) * 1.7 + c(t) * .3, { drive: 1.8, peak: .46 }) },
+  splitter: () => { const a = slide(190, 40, .045), f = filter(), c = tin(300, CAN, .04); return make(.44, (t, n) => { const x = n(); return a(t) * fall(t, .11) * 1.5 + f(x, 260 + 4200 * fall(t, .05), .9).low * fall(t, .08) * 2 + (t > .17 ? c(t - .17) * .5 : 0) }, { drive: 2.3, peak: .88 }) },
+  thumper: () => { const a = slide(330, 62, .06), f = filter(); return make(.34, (t, n) => a(t) * fall(t, .1) * 1.5 + f(n(), 500 + 1200 * fall(t, .04), 1.4).band * fall(t, .05), { drive: 1.8, peak: .78 }) },
+  needle: () => { const a = slide(3200, 240, .018), b = slide(170, 38, .05), f = filter(); return make(.8, (t, n) => { const x = n(); return x * fall(t, .004) * 1.5 + a(t) * fall(t, .04) + b(t) * fall(t, .12) * 1.4 + f(x, 400 + 6000 * fall(t, .06), .7).low * fall(t, .09) }, { drive: 2.1, peak: .9, echo: [.121, .3] }) },
+  ripper: () => { const z = slide(1900, 620, .06), c = tin(1480, CAN, .06), f = filter(); return make(.3, (t, n) => z(t) * fall(t, .05) * .6 + c(t) * .7 + f(n(), 4600, 2).band * fall(t, .05) * .8, { drive: 1.6, peak: .56 }) },
+  drumroll: () => { const a = slide(300, 90, .012), f = filter(), c = tin(640, CAN, .02); return make(.1, (t, n) => a(t) * fall(t, .028) * 1.2 + f(n(), 1700, 1.2).band * fall(t, .016) * 1.4 + c(t) * .3, { drive: 2, peak: .5 }) },
+  wind: () => { const o = tone(1); return make(.34, (t) => o(500 + 2600 * (t / .34) ** 2) * rise(t, .06) * (.35 + t), { peak: .34 }) },
+  tweet: () => { const o = tone(1); return make(.09, (t) => o(2600 + 900 * sin(TAU * 18 * t)) * rise(t, .004) * fall(t, .03), { peak: .24 }) },
+  // the works
+  burst: () => { const a = slide(140, 28, .1), f = filter(); return make(1, (t, n) => { const x = n(); return a(t) * fall(t, .22) * 1.8 + f(x, 120 + 3800 * fall(t, .09), .7).low * fall(t, .2) * 2 }, { drive: 2.7, peak: .95 }) },
+  pop: () => { const a = slide(420, 110, .02), f = filter(); return make(.16, (t, n) => a(t) * fall(t, .04) + f(n(), 1800, 1).band * fall(t, .025), { drive: 1.7, peak: .5 }) },
+  crash: () => { const c = tin(380, CAN, .15), d = tin(610, CAN, .12), e = tin(870, CAN, .09), f = filter(), a = slide(240, 50, .035); return make(.75, (t, n) => c(t) + (t > .05 ? d(t - .05) * .8 : 0) + (t > .13 ? e(t - .13) * .6 : 0) + a(t) * fall(t, .09) * 1.2 + f(n(), 2400, .9).band * fall(t, .06) * 1.3, { drive: 2, peak: .8, echo: [.083, .3] }) },
+  crack: () => { const f = filter(), a = slide(320, 120, .02), c = tin(520, CAN, .04); return make(.26, (t, n) => f(n(), 1300, .8).band * (fall(t, .02) + (t > .05 ? fall(t - .05, .02) : 0)) * 2 + a(t) * fall(t, .04) + c(t) * .4, { drive: 1.8, peak: .62 }) },
+  wall: () => { const c = tin(1900, CAN, .012), f = filter(); return make(.05, (t, n) => c(t) * .6 + f(n(), 3200, 1).band * fall(t, .007), { peak: .28 }) },
+  bounce: () => { const c = tin(1420, CAN, .05); return make(.16, (t) => c(t), { peak: .36 }) },
+  clang: () => { const c = tin(520, CAN, .1); return make(.32, (t, n) => c(t) + n() * fall(t, .004), { drive: 1.7, peak: .55 }) },
   // what I did, what was done to me
-  hit: () => { const c = tin(1720, CAN, .03), a = slide(900, 420, .01); return make(.1, (t, n) => c(t) + a(t) * fall(t, .012) + n() * fall(t, .003), { drive: 1.3, peak: .58 }) },
+  hit: () => { const c = tin(1720, CAN, .026), a = slide(1000, 420, .01); return make(.09, (t, n) => c(t) * .8 + a(t) * fall(t, .014) + n() * fall(t, .003), { drive: 1.4, peak: .58 }) },
   hurt: () => { const c = tin(236, CAN, .07), f = filter(), a = slide(200, 58, .03); return make(.24, (t, n) => c(t) * .9 + a(t) * fall(t, .06) * 1.2 + f(n(), 1000, .8).band * fall(t, .025), { drive: 2, peak: .78 }) },
-  beat: () => { const a = tin(784, [1, 2, 3.01], .16), b = tin(1175, [1, 2, 3.01], .3), k = slide(210, 52, .03); return make(.75, (t) => k(t) * fall(t, .08) * 1.2 + (t > 0 ? a(t) : 0) * .7 + (t > .085 ? b(t - .085) : 0), { drive: 1.4, peak: .78, echo: [.17, .22] }) },
-  beaten: () => { const s = saw(1), f = filter(), c = tin(180, CAN, .16); let hz = 300; return make(.95, (t) => { hz = 46 + 290 * exp(-t / .3); return f(s(hz * (1 + .03 * sin(TAU * 13 * t))), 300 + 1500 * fall(t, .3), 1.4).low * fall(t - .4, .16) * min(1, 1.6 - t) + c(t) * .8 }, { drive: 1.5, peak: .7 }) },
+  beat: () => { const v = [659, 880, 1319].map((h) => tin(h, [1, 2, 3.01], .2)), k = slide(200, 46, .035); return make(.8, (t) => k(t) * fall(t, .1) * 1.5 + v.reduce((s, o, i) => s + (t > i * .07 ? o(t - i * .07) * .7 : 0), 0), { drive: 1.5, peak: .82, echo: [.16, .22] }) },
+  beaten: () => { const s = saw(1), f = filter(), c = tin(180, CAN, .16); return make(.95, (t) => { const hz = 46 + 290 * exp(-t / .3); return f(s(hz * (1 + .03 * sin(TAU * 13 * t))), 300 + 1500 * fall(t, .3), 1.4).low * fall(t - .4, .16) * min(1, 1.6 - t) + c(t) * .8 }, { drive: 1.5, peak: .7 }) },
   // moving
-  hop: () => { const a = slide(250, 470, .04); return make(.1, (t) => a(t) * rise(t, .005) * fall(t, .03), { peak: .28 }) },
+  jump: () => { const a = slide(210, 430, .05), c = tin(700, CAN, .015); return make(.13, (t) => a(t) * rise(t, .004) * fall(t, .04) + c(t) * .2, { peak: .32 }) },
   land: () => { const c = tin(300, CAN, .025), a = slide(170, 62, .02); return make(.13, (t, n) => a(t) * fall(t, .035) + c(t) * .3 + n() * fall(t, .005) * .3, { peak: .5 }) },
-  pad: () => { const o = tone(1); return make(.42, (t) => o((170 + 560 * (1 - fall(t, .1))) * (1 + .05 * sin(TAU * 24 * t))) * rise(t, .004) * fall(t, .13), { drive: 1.6, peak: .6 }) },
-  dash: () => { const f = filter(), a = slide(520, 130, .06); return make(.28, (t, n) => f(n(), 700 + 4200 * sin(min(1, t / .16) * Math.PI), 1.7).band * rise(t, .012) * fall(t - .04, .06) + a(t) * fall(t, .04) * .5, { drive: 1.4, peak: .6 }) },
+  pad: () => { const o = tone(1); return make(.42, (t) => o((170 + 620 * (1 - fall(t, .1))) * (1 + .05 * sin(TAU * 24 * t))) * rise(t, .004) * fall(t, .13), { drive: 1.6, peak: .6 }) },
+  dash: () => { const f = filter(), a = slide(520, 130, .06); return make(.26, (t, n) => f(n(), 900 + 5200 * sin(min(1, t / .15) * Math.PI), 1.7).band * rise(t, .008) * fall(t - .04, .05) + a(t) * fall(t, .04) * .5, { drive: 1.5, peak: .62 }) },
+  dodge: () => { const a = tin(2093, GLASS, .09), z = slide(1200, 2900, .04); return make(.24, (t) => a(t) * .7 + z(t) * fall(t, .05) * .5, { peak: .5 }) },
   jet: () => { const f = filter(), g = filter(), n0 = dice(9), n = floor(RATE * .9), w = floor(RATE * .15), raw = new Float32Array(n + w); for (let i = 0; i < n + w; i++) { const x = n0(); raw[i] = f(x, 520, 1.1).low * 1.6 + g(x, 1700, 1.4).band * .35 } const out = new Float32Array(n); for (let i = 0; i < n; i++) { const m = i < w ? i / w : 1; out[i] = (raw[i] * Math.sqrt(m) + (i < w ? raw[n + i] * Math.sqrt(1 - m) : 0)) * .55 } return out },
-  // things to pick up
-  scrap: () => { const c = tin(1318, [1, 2.01, 3.6], .06); return make(.18, (t) => c(t) * rise(t, .001), { peak: .42 }) },
-  grow: () => { const notes = [523, 659, 784, 1047].map((h) => tin(h, [1, 2, 3.01], .2)), k = tin(240, CAN, .06); return make(1, (t) => k(t) * .9 + notes.reduce((s, o, i) => s + (t > .06 + i * .062 ? o(t - .06 - i * .062) * .55 : 0), 0), { drive: 1.4, peak: .8, echo: [.124, .25] }) },
+  dip: () => { const f = filter(), g = filter(), a = slide(300, 70, .06); return make(.8, (t, n) => { const x = n(); return f(x, 5200, .8).high * fall(t, .22) * .7 + g(x, 500 + 900 * fall(t, .1), 1).low * fall(t, .12) * 1.6 + a(t) * fall(t, .08) }, { drive: 1.8, peak: .8 }) },
+  boil: () => { const f = filter(), n0 = dice(21), n = floor(RATE * 2.4), w = floor(RATE * .4), raw = new Float32Array(n + w); let b = 0, p = 0, hz = 80; for (let i = 0; i < n + w; i++) { const x = n0(); if (n0() > .9994) { b = 1; hz = 70 + 90 * abs(n0()); p = 0 } b *= .9988; p += hz * (1 + b) / RATE; raw[i] = f(x, 150, .9).low * 2.4 + sin(TAU * p) * b * .5 } const out = new Float32Array(n); let top = 0; for (let i = 0; i < n; i++) { const m = i < w ? i / w : 1; out[i] = tanh((raw[i] * Math.sqrt(m) + (i < w ? raw[n + i] * Math.sqrt(1 - m) : 0)) * 1.4); top = max(top, abs(out[i])) } for (let i = 0; i < n; i++) out[i] *= .8 / top; return out },
+  // things and parts
+  bolt: () => { const notes = [392, 494, 587, 784].map((h) => tin(h, [1, 2, 3.01], .2)), k = tin(240, CAN, .06), f = filter(); return make(.95, (t, n) => k(t) + f(n(), 2600, 1.4).band * (fall(t, .012) + (t > .07 ? fall(t - .07, .012) : 0)) + notes.reduce((s, o, i) => s + (t > .1 + i * .055 ? o(t - .1 - i * .055) * .55 : 0), 0), { drive: 1.5, peak: .84, echo: [.11, .24] }) },
+  offer: () => { const a = tin(988, [1, 2, 3], .1), b = tin(1319, [1, 2, 3], .12); return make(.36, (t) => a(t) * .8 + (t > .08 ? b(t - .08) : 0), { peak: .5 }) },
   gun: () => { const a = tin(520, CAN, .03), b = tin(760, CAN, .045), f = filter(); return make(.28, (t, n) => a(t) + (t > .09 ? b(t - .09) * 1.2 : 0) + f(n(), 2800, 1.2).band * (fall(t, .01) + (t > .09 ? fall(t - .09, .014) : 0)), { drive: 1.5, peak: .66 }) },
   oil: () => { const o = tone(1); return make(.42, (t) => { const k = t % .13; return o(240 + 300 * k / .13 + 160 * floor(t / .13)) * rise(k, .01) * fall(k, .05) }, { drive: 1.4, peak: .6 }) },
-  overclock: () => { const s = [294, 370, 440, 587, 740, 880].map(saw), f = filter(); return make(.8, (t) => { const i = min(5, floor(t / .055)); return f(s[i](1 + .006 * sin(TAU * 8 * t)), 900 + 4200 * min(1, t / .35), 1.8).low * (t < .33 ? 1 : fall(t - .33, .14)) }, { drive: 1.6, peak: .66 }) },
-  shell: () => { const a = tin(196, CAN, .3), b = tin(293, CAN, .26); return make(.8, (t) => a(t) + (t > .11 ? b(t - .11) : 0), { drive: 2, peak: .72 }) },
-  feather: () => { const f = filter(), c = [880, 1109, 1319].map((h) => tone(h)); return make(.8, (t, n) => f(n(), 1200 + 5000 * min(1, t / .5), 2.6).band * sin(Math.PI * min(1, t / .75)) * .6 + c.reduce((s, o, i) => s + o() * rise(t - i * .08, .05) * fall(t - i * .08, .16) * .4, 0), { peak: .56 }) },
-  mirror: () => { const a = tin(1047, GLASS, .3), b = tin(1568, GLASS, .3); return make(.85, (t) => a(t) + (t > .09 ? b(t - .09) : 0), { peak: .56, echo: [.09, .3] }) },
-  plate: () => { const a = tin(440, CAN, .07); return make(.24, (t, n) => a(t) + n() * fall(t, .006), { drive: 1.6, peak: .6 }) },
-  back: () => { const a = tin(2093, GLASS, .1), z = slide(900, 3000, .05); return make(.3, (t) => a(t) + z(t) * fall(t, .05) * .5, { peak: .56 }) },
-  spent: () => { const a = slide(660, 260, .09); return make(.24, (t) => a(t) * rise(t, .005) * fall(t, .08), { peak: .4 }) },
-  throw: () => { const f = filter(); return make(.18, (t, n) => f(n(), 900 + 2600 * t / .18, 2).band * sin(Math.PI * min(1, t / .17)), { peak: .4 }) },
-  ready: () => { const a = tone(988); return make(.1, (t) => a() * rise(t, .003) * fall(t, .025), { peak: .26 }) },
+  plate: () => { const a = tin(196, CAN, .09), b = slide(150, 50, .03); return make(.34, (t, n) => a(t) + b(t) * fall(t, .06) + n() * fall(t, .006), { drive: 2, peak: .7 }) },
+  zap: () => { const s = saw(1), f = filter(); return make(.14, (t, n) => f(s(900 + 1400 * n()), 3000, 1.4).band * fall(t, .04) + n() * fall(t, .008), { peak: .42 }) },
+  stamp: () => { const o = tone(1), c = tin(420, CAN, .06); return make(.3, (t) => o(240 + 520 * (1 - fall(t, .06))) * fall(t, .08) + c(t) * .7, { drive: 1.6, peak: .66 }) },
+  ready: () => { const a = tone(988); return make(.1, (t) => a() * rise(t, .003) * fall(t, .025), { peak: .22 }) },
   empty: () => { const c = tin(820, CAN, .014); return make(.12, (t) => c(t) + (t > .05 ? c(t - .05) * .6 : 0), { peak: .4 }) },
-  stock: () => { const a = tin(1175, [1, 2, 3], .14); return make(.4, (t) => a(t), { peak: .3 }) },
-  spawn: () => { const a = slide(180, 880, .12); return make(.36, (t) => a(t) * rise(t, .02) * fall(t - .12, .06), { drive: 1.3, peak: .42 }) },
+  spawn: () => { const a = slide(180, 880, .12), c = tin(660, CAN, .08); return make(.4, (t) => a(t) * rise(t, .02) * fall(t - .12, .06) + (t > .16 ? c(t - .16) * .5 : 0), { drive: 1.3, peak: .48 }) },
   // the match
   count: () => { const a = tin(440, [1, 2, 3.01], .12); return make(.3, (t) => a(t), { drive: 1.6, peak: .6 }) },
-  go: () => { const a = [587, 880, 1175].map((h) => saw(h)), f = filter(), k = slide(180, 48, .04); return make(.8, (t) => f(a.reduce((s, o) => s + o(), 0) * .4, 700 + 5000 * fall(t, .16), 1.2).low * fall(t, .22) + k(t) * fall(t, .1), { drive: 1.8, peak: .8, echo: [.119, .25] }) },
-  tick: () => { const a = tin(1760, [1, 1.5], .03); return make(.1, (t) => a(t), { peak: .5 }) },
-  overdrive: () => { const s = saw(1), u = saw(1), f = filter(), k = slide(120, 34, .1); return make(1.6, (t) => { const hz = 220 * (1 + .5 * abs(((t / .4) % 2) - 1)); return f((s(hz) + u(hz * 1.503)) * .5, 1100 + 1800 * t, 1.6).low * fall(t - 1, .16) + k(t) * fall(t, .22) * 1.2 }, { drive: 1.8, peak: .74 }) },
-  bounty: () => { const a = saw(294), b = saw(440), f = filter(); return make(.6, (t) => f(t < .13 ? a() : b(), 1700, 1.4).low * (t < .13 ? fall(t, .2) : fall(t - .13, .17)), { drive: 1.7, peak: .55, echo: [.13, .2] }) },
-  won: () => tune([[0, 587], [.13, 740], [.26, 880], [.45, 1175], [.45, 880], [.45, 740]], 2.1),
-  lost: () => tune([[0, 440], [.2, 415], [.4, 370], [.65, 294], [.65, 220]], 2),
+  go: () => { const a = [392, 587, 784].map((h) => saw(h)), f = filter(), k = slide(180, 44, .04); return make(.9, (t) => f(a.reduce((s, o) => s + o(), 0) * .4, 700 + 5000 * fall(t, .18), 1.2).low * fall(t, .26) + k(t) * fall(t, .12) * 1.3, { drive: 1.9, peak: .82, echo: [.117, .25] }) },
+  siren: () => { const s = saw(1), u = saw(1), f = filter(); return make(2.3, (t) => { const k = abs(((t / .575) % 2) - 1), hz = 294 * (1.5 - .5 * k); return f((s(hz) + u(hz * 1.008)) * .5, 900 + 900 * (1 - k), 1.5).low * rise(t, .05) * fall(t - 1.7, .16) }, { drive: 1.7, peak: .62, echo: [.21, .3] }) },
+  last: () => { const g = tin(98, [1, 2.02, 2.98, 4.1], .8), k = slide(120, 32, .08); return make(1.9, (t) => g(t) + k(t) * fall(t, .2), { drive: 1.9, peak: .85, echo: [.24, .35] }) },
+  crown: () => tune([[0, 659], [.08, 880], [.16, 1319]], .7),
+  surge: () => { const f = filter(), n = dice(21); return make(2.4, (t) => f(n(), 130 + 260 * Math.min(1, t / 1.6), 1.2).low * Math.sin(Math.min(1, t / 2.4) * Math.PI), { peak: .6 }) },
+  spare: () => tune([[0, 784], [.09, 988], [.18, 1319], [.3, 1568]], 1),
+  won: () => tune([[0, 523], [.12, 659], [.24, 784], [.4, 1047], [.4, 784], [.4, 659], [.62, 1175], [.8, 1047]], 2.4),
+  lost: () => tune([[0, 392], [.2, 370], [.4, 330], [.65, 262], [.65, 196]], 2),
   tap: () => { const a = slide(700, 380, .012); return make(.07, (t) => a(t) * fall(t, .018), { peak: .36 }) },
 }
 function tune(notes, len) {
@@ -85,9 +89,11 @@ function tune(notes, len) {
 }
 
 // The music: four parts of eight bars that always run together. The match brings them in one by one.
-export const BEAT = 60 / 128, BARS = 8, LOOP = BEAT * 4 * BARS
+// A lurching workshop march in G minor: hammers on the beat, a bass that walks up stairs.
+export const BEAT = 60 / 138, BARS = 8, LOOP = BEAT * 4 * BARS
 export const PARTS = ['drums', 'bass', 'keys', 'lead']
-const CHORDS = [[38, 62, 65, 69], [38, 62, 65, 69], [34, 62, 65, 70], [36, 60, 64, 67], [38, 62, 65, 69], [41, 60, 65, 69], [34, 58, 62, 65], [33, 61, 64, 69]]
+const CHORDS = [[31, 58, 62, 67], [31, 58, 62, 67], [34, 58, 62, 65], [29, 57, 60, 65], [31, 58, 62, 67], [36, 60, 63, 67], [27, 58, 63, 67], [38, 57, 60, 66]]
+const WALK = [0, 0, 12, 0, 3, 5, 6, 7], LEAD = [[7, 0, 10, 12, 0, 10, 7, 0], [5, 0, 7, 5, 3, 0, 0, 0], [3, 5, 7, 0, 10, 0, 7, 0], [5, 0, 0, 3, 0, 5, 7, 0]]
 const hz = (m) => 440 * 2 ** ((m - 69) / 12)
 export function* part(name) {
   const n = floor(LOOP * RATE), out = new Float32Array(n), step = BEAT / 4
@@ -96,16 +102,18 @@ export function* part(name) {
   for (let bar = 0; bar < BARS; bar++) {
     const chord = CHORDS[bar], at = (s) => (bar * 16 + s) * step
     if (name === 'drums') {
-      for (const s of bar % 4 === 3 ? [0, 6, 8, 11, 14] : [0, 6, 8, 14]) { const a = slide(170, 46, .03); lay(at(s), .22, .85, (t) => a(t) * fall(t, .09)) }
-      for (const s of [4, 12]) { const r = dice(bar * 9 + s + 3), f = filter(), c = tin(420, CAN, .05); lay(at(s), .2, .5, (t) => f(r(), 2100, .8).band * fall(t, .05) * 1.4 + c(t) * .45) }
-      for (let s = 0; s < 16; s++) { const r = dice(bar * 31 + s + 11), f = filter(); lay(at(s) + (s % 2 ? step * .1 : 0), .06, s % 4 === 2 ? .3 : s % 2 ? .1 : .17, (t) => f(r(), 7600, 1).high * fall(t, s % 4 === 2 ? .025 : .01)) }
-      if (bar === 7) for (let s = 12; s < 16; s++) { const c = tin(250 + s * 24, CAN, .06); lay(at(s), .16, .3, (t) => c(t)) }
+      for (const s of bar % 4 === 3 ? [0, 3, 8, 10, 13] : [0, 7, 8, 10]) { const a = slide(150, 42, .032); lay(at(s), .24, .9, (t) => a(t) * fall(t, .1)) }
+      for (const s of [4, 12]) { const r = dice(bar * 9 + s + 3), f = filter(), c = tin(310, CAN, .07); lay(at(s), .24, .55, (t) => f(r(), 1700, .8).band * fall(t, .055) * 1.3 + c(t) * .7) } // a hammer on sheet metal
+      for (let s = 0; s < 16; s += 2) { const c = tin(s % 4 ? 2600 : 1900, CAN, .012); lay(at(s) + (s % 4 ? step * .22 : 0), .06, s % 4 ? .24 : .14, (t) => c(t)) }
+      if (bar === 7) for (let s = 10; s < 16; s++) { const c = tin(180 + s * 22, CAN, .07); lay(at(s), .16, .34, (t) => c(t)) }
     } else if (name === 'bass') {
-      for (const s of [0, 3, 6, 8, 10, 11, 14]) { const up = s === 11 || s === 14 ? 12 : 0, a = saw(hz(chord[0] + up)), b = tone(hz(chord[0] + up)), f = filter(); lay(at(s), step * 1.7, .5, (t) => (f(a(), 190 + 1100 * fall(t, .06), 1.6).low + b() * .6) * rise(t, .004) * fall(t - step, .06)) }
+      for (let i = 0; i < 8; i++) { const m = chord[0] + WALK[i], a = saw(hz(m)), b = tone(hz(m)), f = filter(); lay(at(i * 2), step * 1.6, .5, (t) => (f(a(), 160 + 1300 * fall(t, .05), 1.8).low + b() * .7) * rise(t, .004) * fall(t - step * .9, .05)) }
     } else if (name === 'keys') {
-      for (const s of [0, 3, 6, 10, 13]) for (const k of chord.slice(1)) { const c = tin(hz(k), [1, 2.01, 3.99], .17); lay(at(s), .6, .15, (t) => c(t) * rise(t, .002)) }
+      for (const s of [2, 6, 10, 14]) for (const k of chord.slice(1)) { const a = saw(hz(k)), f = filter(); lay(at(s), step * 1.4, .13, (t) => f(a(), 500 + 2400 * fall(t, .05), 1.2).low * rise(t, .004) * fall(t, .07)) }
+      if (bar % 2 === 0) for (const k of chord.slice(1)) { const c = tin(hz(k + 12), [1, 2.01, 3.99], .5); lay(at(0), 1.2, .1, (t) => c(t)) }
     } else {
-      for (let s = 0; s < 16; s += bar % 2 ? 1 : 2) { const k = chord[1 + ((s >> (bar % 2 ? 0 : 1)) * 2 + bar) % 3] + 12 + (s % 8 > 5 ? 12 : 0), a = saw(hz(k)), b = saw(hz(k) * 1.007), f = filter(); lay(at(s), step * 1.8, .17, (t) => f(a() + b(), 700 + 3400 * fall(t, .05), 1.7).low * rise(t, .003) * fall(t, .07)) }
+      const line = LEAD[bar % 4]
+      for (let i = 0; i < 8; i++) if (line[i] || i === 0) { const k = 67 + line[i] + (bar > 3 ? 0 : -12) + 12, a = saw(hz(k)), b = saw(hz(k) * 1.008), f = filter(); lay(at(i * 2), step * 2.2, .19, (t) => f((a() + b()) * .5, 700 + 3600 * fall(t, .07), 1.6).low * rise(t, .004) * fall(t, .12)) }
     }
     yield
   }

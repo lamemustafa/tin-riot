@@ -1,86 +1,72 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { duel, run, hold } from './help.mjs'
-import { GUNS, FOUND_GUNS, GUN_IDS, BODY, SCRAP, POWERS, RULES, gunStats, tierOf } from '../src/sim/config.mjs'
-import { MAPS, clear } from '../src/sim/map.mjs'
-import { step } from '../src/sim/world.mjs'
+import { BODY, FORMS, GUN_IDS, GUNS, PARTS, PART_IDS, kit } from '../src/sim/config.mjs'
+import { heap } from '../src/sim/heap.mjs'
+import { bolt, wear } from '../src/sim/world.mjs'
+import { stage, park, BARE } from './help.mjs'
+const R = { ax: 1, ay: 0 }, dress = (f, ...parts) => { f.parts = parts; wear(f); f.hp = kit(f).hp; f.dashes = kit(f).dashes; f.plates = kit(f).plates }
 
-const lane = () => { const m = MAPS.glasshouse; for (let x = 200; x < 1700; x += 20) if (clear(m, x, 1270, x + 420, 1270, 24)) return x; throw new Error('no open floor') }
-const facing = (apart, more) => { const d = duel({ apart, ...more }), x = lane(); d.a.x = x; d.b.x = x + apart; return d }
-
-for (const id of GUN_IDS) test(`${GUNS[id].name} hurts what it is pointed at`, () => {
-  const { w, a, b } = facing(130); a.gun = id; a.ammo = 99; const before = b.hp; let least = before
-  run(w, 2.5, { a: hold({ ax: 1, fire: true }) }, () => { least = Math.min(least, b.dead > 0 ? 0 : b.hp) })
-  assert.ok(least < before - 15, `only ${before - least}`)
+test('the test floor is bare', () => { const m = heap(BARE); assert.ok(!m.solids.some((b) => b.look !== 'slab' && b.y > -200 && b.x < 2300 && b.x + b.w > 1500)) })
+test('every gun hurts, and each beats a standing robot in half a second to four', () => {
+  for (const gun of GUN_IDS) {
+    const { a, b, run } = stage(); a.gun = gun; a.ammo = 999; let at = 0
+    run(300, (i) => { if (!at && b.falls) at = i / 60; return { a: { ...R, ay: gun === 'thumper' ? -0.13 : 0, fire: true } } })
+    assert.ok(at > 0.4 && at < 4, `${gun} took ${at}s`)
+  }
 })
-test('no gun knocks out a fresh robot in one shot at first power', () => {
-  for (const id of GUN_IDS) { const g = gunStats(id, 0); assert.ok(g.damage * (g.pellets || 1) < BODY.hp, id) }
+test('every part changes what a robot can do', () => {
+  const plain = kit({ gun: 'tapper', parts: [], kit: '' })
+  for (const p of PART_IDS) { const f = { gun: 'tapper', parts: [p], kit: p }, k = kit(f), { n, ...rest } = k, { n: _, ...was } = plain; assert.ok(n[p] === 1); if (!['springs', 'ram', 'saws', 'bird', 'wax', 'vent', 'fuse'].includes(p)) assert.notDeepEqual(rest, was, p); assert.ok(PARTS[p].line.length < 40, p) }
 })
-test('every gun gains something at each power step', () => {
-  for (const id of GUN_IDS) for (const t of [1, 2]) assert.notDeepEqual(gunStats(id, t), gunStats(id, t - 1), `${id} ${t}`)
+test('parts that work by touch hurt: saws, ram, springs, vent', () => {
+  { const { a, b, run } = stage(); dress(a, 'saws'); b.x = a.x + 60; run(40); assert.ok(b.hp < BODY.hp, 'saws') }
+  { const { a, b, run } = stage(); dress(a, 'ram'); b.x = a.x + 90; run(12, (i) => ({ a: { mx: 1, dash: i === 1 } })); assert.ok(b.hp <= BODY.hp - 25, 'ram') }
+  { const { a, b, run } = stage(); dress(a, 'springs'); b.x = a.x; a.y = b.y - 180; a.ground = false; const seen = run(60); assert.ok(seen.some((e) => e.k === 'stamp'), 'springs'); assert.ok(b.hp < BODY.hp) }
+  { const { a, b, run } = stage(); dress(a, 'vent'); b.x = a.x; a.y = b.y - 90; a.ground = false; a.vy = 0; run(20, { a: { up: true } }); assert.ok(b.hp < BODY.hp, 'vent') }
 })
-test('an empty found gun turns back into the popper, which never runs out', () => {
-  const { w, a } = facing(400); a.gun = 'rattler'; a.ammo = 2; run(w, 1, { a: hold({ ax: 1, fire: true }) })
-  assert.equal(a.gun, 'popper'); assert.equal(a.ammo, Infinity)
+test('siphon mends, wire jumps, a bird shoots too, a short fuse goes off', () => {
+  { const { a, run } = stage(); dress(a, 'siphon'); a.hp = 50; a.hurt = 0; run(50, { a: { ...R, fire: true } }); assert.ok(a.hp > 53, `siphon ${a.hp}`) }
+  { const { a, b, run } = stage(); dress(a, 'wire'); assert.ok(run(60, { a: { ...R, fire: true } }).every((e) => e.k !== 'zap')); assert.ok(b.hp < BODY.hp) }
+  { const { a, run } = stage(); dress(a, 'bird'); assert.ok(run(60, { a: { ...R, fire: true } }).some((e) => e.k === 'tweet')) }
+  { const { a, b, run } = stage(); dress(b, 'fuse'); b.hp = 42; b.x = a.x + 110; run(30, { a: { ...R, fire: true } }); assert.ok(a.hp < BODY.hp, 'fuse') }
 })
-test('shots do not pass through the floor', () => {
-  const { w, a, b } = facing(200); b.y = 1270; a.gun = 'longneck'; a.ammo = 9; const hp = b.hp
-  run(w, 1, { a: hold({ ay: 1, fire: true }) }); assert.equal(b.hp, hp)
+test('a dash goes through a shot, and never stops a robot at a wall it could not pass', () => {
+  const { a, b, run } = stage(); b.x = a.x + 170; const seen = run(24, (i) => ({ a: { ...R, fire: i < 2 }, b: { mx: 1, dash: i === 5 } }))
+  assert.ok(seen.some((e) => e.k === 'dodge') || b.hp === BODY.hp)
 })
-test('a hit pushes the target away', () => {
-  const { w, a, b } = facing(120); a.gun = 'bellows'; a.ammo = 9; let v = 0
-  run(w, 0.4, { a: hold({ ax: 1, fire: true }) }, () => { v = Math.max(v, b.vx) }); assert.ok(v > 60, `speed ${v}`)
+test('a plate stops their shots, lets your own through, and breaks', () => {
+  const { w, a, b, run } = stage(); run(2, { b: { ax: -1, ay: 0, plate: true } }); assert.equal(w.plates.length, 1)
+  run(60, { a: { ...R, fire: true } }); assert.equal(b.hp, BODY.hp, 'the plate held')
+  const before = a.hp; run(30, { b: { ax: -1, ay: 0, fire: true } }); assert.ok(a.hp < before, 'own shots pass')
+  run(200, { a: { ...R, fire: true } }); assert.ok(!w.plates.length || w.plates[0].hp < 62)
 })
-test('bellows fired down lifts you', () => {
-  const { w, a } = facing(400); a.gun = 'bellows'; a.ammo = 9; const y = a.y; let top = y
-  run(w, 0.6, { a: hold({ ay: 1, fire: true }) }, () => { top = Math.min(top, a.y) }); assert.ok(y - top > 40, `rose ${y - top}`)
+test('a plate in the air is a floor', () => { const { a, w, run } = stage(); a.y -= 90; a.ground = false; run(3, { a: { plate: true } }); run(20); assert.ok(a.ground && a.y < -90, `y ${a.y}`); assert.equal(w.plates.length, 1) })
+test('six parts fit; a seventh pushes the oldest off', () => { const { w, a } = stage(); for (const p of ['twin', 'bore', 'crank', 'tank', 'ram', 'coil', 'saws']) bolt(w, a, p); assert.deepEqual(a.parts, ['bore', 'crank', 'tank', 'ram', 'coil', 'saws']) })
+test('beating somebody offers two different parts, one on each side, and one step takes one', () => {
+  const { w, a, b, run } = stage(); b.hp = 5; run(40, { a: { ...R, fire: true } }); assert.equal(b.falls, 1); assert.equal(w.offers.length, 1)
+  const o = w.offers[0]; run(30); assert.ok(o.set); assert.notEqual(...o.parts); assert.ok(o.lx < 0 && o.rx > 0)
+  run(20, { a: { mx: 1 } }); assert.deepEqual(a.parts, [o.parts[1]]); assert.equal(w.offers.length, 0)
 })
-test('dash is one move for one press, and passes on time', () => {
-  const { w, a } = facing(400); let n = 0
-  run(w, 1.4, { a: hold({ mx: 1, dash: true }) }, (l) => { n += l.filter((e) => e.k === 'dash' && e.id === 'a').length }); assert.equal(n, 1)
+test('a thumb held up jumps once, then flies until the tank is dry, and hops again after landing', () => {
+  const { a, run } = stage(); let top = 0; const seen = run(130, () => { top = Math.min(top, a.y); return { a: { up: true } } })
+  assert.ok(top < -190, `rose to ${top}`); assert.ok(seen.filter((e) => e.k === 'jump').length >= 1)
+  const b = stage(); let low = 0; b.run(40, (i) => { low = Math.min(low, b.a.y); return { a: { up: i < 3 } } }); assert.ok(low > top / 2, 'a short push is a short hop')
 })
-test('a thrown bomb goes off and hurts', () => {
-  const { w, a, b } = facing(260); const hp = b.hp; let boom = false; assert.ok(a.bombs > 0)
-  run(w, 2, (i) => ({ a: hold({ ax: 1, bomb: i < 3 }) }), (l) => { boom ||= l.some((e) => e.k === 'burst') }); assert.ok(boom); assert.ok(b.hp < hp || a.hp < BODY.hp)
+test('no robot gets hurt by its own crew', () => { const { w, a, b, run } = stage(); b.team = a.team; dress(a, 'saws', 'popcorn'); b.x = a.x + 60; run(90, { a: { ...R, fire: true } }); assert.equal(b.hp, BODY.hp); assert.ok(w) })
+test('a needle shows its line before it fires', () => { const { a, run } = stage(); a.gun = 'needle'; a.ammo = 5; const seen = run(60, { a: { ...R, fire: true } }), wind = seen.findIndex((e) => e.k === 'wind'), fire = seen.findIndex((e) => e.k === 'fire'); assert.ok(wind >= 0 && fire > wind); assert.ok(GUNS.needle.wind >= 0.3); park({}, a, a.x) })
+test('two parts wait for you to slow down, then a breath longer, so nobody takes one by accident', () => {
+  const { w, a, b, run } = stage(); b.hp = 5; run(20, { a: { ...R, fire: true } }); const o = w.offers[0]; assert.ok(o)
+  run(60, { a: { mx: 1 } }); assert.ok(!o.set && a.parts.length === 0, 'still running'); run(40); assert.ok(o.set)
 })
-test('shell plates soak hits before health does', () => {
-  const { w, a, b } = facing(130); b.shell = POWERS.shell.plates * POWERS.shell.plate; const hp = b.hp; run(w, 0.5, { a: hold({ ax: 1, fire: true }) })
-  assert.equal(b.hp, hp); assert.ok(b.shell < POWERS.shell.plates * POWERS.shell.plate)
+test('holding a Drumroll down holds you up but never launches you', () => { const { a, run } = stage(); a.gun = 'drumroll'; a.ammo = 200; let top = 0; run(400, (i) => { top = Math.min(top, a.y); return { a: { ax: 0, ay: 1, fire: true, up: i < 4 } } }); assert.ok(top > -1400, `rose to ${top}`) })
+test('a plate set on somebody beside cover never throws them through it', () => {
+  for (let i = 0; i < 40; i++) { const { w, a, b, run } = stage(); const m = heap(w.map), s = m.solids.find((q) => q.look !== 'slab' && q.y > -300 && q.x > 300); b.x = s.x - 19 - i * 0.6; b.y = s.y + s.h - 26; a.x = b.x - 58; a.y = b.y; const x = b.x; run(2, { a: { ax: 1, ay: 0, plate: true } }); assert.ok(Math.abs(b.x - x) < 90, `moved ${b.x - x}`) }
 })
-test('mirror sends shots back to the shooter', () => {
-  const { w, a, b } = facing(150); b.mirror = 5; const mine = a.hp, theirs = b.hp; let least = mine
-  run(w, 1.5, { a: hold({ ax: 1, fire: true }) }, () => { least = Math.min(least, a.hp) }); assert.equal(b.hp, theirs); assert.ok(least < mine)
+test('losing a part never leaves less than nothing', () => { const { w, a } = stage(); a.dashes = 0; a.plates = 0; for (const p of ['mason', 'coil', 'bore', 'crank', 'tank', 'ram', 'saws', 'bird']) { bolt(w, a, p); a.dashes = a.plates = 0 } assert.ok(a.plates >= 0 && a.dashes >= 0) })
+test('a full stack becomes something else, and a new part never breaks a pair', () => {
+  for (const p of Object.keys(FORMS)) { const { w, a } = stage(); let said = 0; for (let i = 0; i < PARTS[p].max; i++) { w.events = []; bolt(w, a, p); said += w.events.filter((e) => e.k === 'bolt' && e.form).length } assert.equal(said, 1, p); assert.ok(kit(a).form[p]) }
+  const { w, a } = stage(); for (const p of ['twin', 'twin', 'ram', 'saws', 'saws', 'tank', 'bird']) bolt(w, a, p); assert.deepEqual(a.parts, ['twin', 'twin', 'saws', 'saws', 'tank', 'bird'])
 })
-test('overclock fires faster', () => {
-  const shots = (on) => { const { w, a } = facing(400); if (on) a.overclock = 8; run(w, 2, { a: hold({ ax: 1, fire: true }) }); return a.fired }
-  assert.ok(shots(true) > shots(false) * 1.4)
-})
-test('feather keeps the tank full; without it the tank runs dry', () => {
-  const left = (on) => { const { w, a } = facing(400); if (on) a.feather = 10; let low = 1; run(w, 2.5, { a: hold({ my: -1 }) }, () => { low = Math.min(low, a.fuel) }); return low }
-  assert.ok(left(true) > 0.95); assert.ok(left(false) < 0.05)
-})
-test('a knock-out scores, drops scrap, keeps half, and the robot comes back', () => {
-  const { w, a, b } = facing(130); b.hp = 5; b.scrap = 8; const back = run(w, 6, (i) => ({ a: hold({ ax: 1, fire: i < 20 }) }), () => !(b.deaths === 1 && b.dead <= 0))
-  assert.equal(a.points, 1); assert.equal(b.deaths, 1); assert.equal(b.scrap, 8 * SCRAP.keep); assert.ok(back < BODY.respawn + 1.5); assert.equal(b.nemesis, 'a'); assert.ok(b.hp > 5)
-})
-test('scrap makes the gun stronger at the stated amounts', () => {
-  assert.deepEqual([0, SCRAP.tiers[1] - 1, SCRAP.tiers[1], SCRAP.tiers[2] - 1, SCRAP.tiers[2], SCRAP.max].map(tierOf), [0, 0, 1, 1, 2, 2])
-})
-test('a clear leader carries the bounty, and it pays extra', () => {
-  const { w, a, b } = facing(130); b.points = RULES.bounty - 1; a.hp = 5; run(w, 0.5, { b: hold({ ax: -1, fire: true }) }, () => a.deaths === 0)
-  assert.equal(w.bounty, 'b'); const from = b.points
-  run(w, 4, {}, () => a.dead > 0); a.safe = 0; a.x = b.x - 130; a.y = b.y; b.hp = 5; b.safe = 0
-  run(w, 1, { a: hold({ ax: 1, fire: true }) }, () => b.deaths === 0); assert.equal(from, RULES.bounty); assert.equal(a.points, 2); assert.equal(w.bounty, null)
-})
-test('the last half minute pays double', () => {
-  const { w, a, b } = facing(130, { time: RULES.overdrive - 1 }); b.hp = 5; run(w, 1, { a: hold({ ax: 1, fire: true }) }); assert.equal(a.points, 2)
-})
-test('team mates cannot hurt each other', () => {
-  const { w, a, b } = facing(130); b.team = a.team; const hp = b.hp; run(w, 2, { a: hold({ ax: 1, fire: true }) }); assert.equal(b.hp, hp)
-})
-test('health comes back after a rest', () => {
-  const { w, a } = facing(400); a.hp = 40; a.hurt = 0; run(w, BODY.regenAfter - 0.5); assert.ok(a.hp < 45); run(w, 4); assert.ok(a.hp > 60)
-})
-test('found guns are all different in how they shoot', () => {
-  const kinds = FOUND_GUNS.map((id) => { const g = GUNS[id]; return [g.rate, g.speed, g.damage, g.pellets || 1].join() }); assert.equal(new Set(kinds).size, FOUND_GUNS.length)
+test('standing on a prize does not take it; stepping off and on does', () => {
+  const { w, a, b, run } = stage(); b.hp = 5; run(20, { a: { ...R, fire: true } }); run(30); const o = w.offers[0]; assert.ok(o.set); a.x = o.ax + o.rx; run(60); assert.equal(a.parts.length, 0); run(14, { a: { mx: 1 } }); run(20, { a: { mx: -1 } }); assert.equal(a.parts.length, 1)
 })

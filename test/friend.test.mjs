@@ -31,11 +31,11 @@ test('a link code is ten plain letters and nothing else gets in', () => {
   for (const bad of ['', '#', '#abc', '#ABCDEFGHJ1', '#ABCDEFGHJKL', '#<script>aa']) assert.equal(codeIn(bad), null)
 })
 test('a bad start message is refused and a strange one is cleaned', () => {
-  const players = Array.from({ length: 6 }, (_, i) => ({ name: `R${i}`, look: i, bot: i > 1 ? 'rivet' : null, team: i >> 1 }))
-  assert.equal(checkStart({ seed: 1, time: 180, players }).players.length, 6)
-  for (const m of [{}, { seed: 1, time: 180, players: [] }, { seed: 'x', time: 180, players }, { seed: 1, time: 1e9, players }]) assert.equal(checkStart(m), null)
-  const odd = checkStart({ seed: 1, time: 180, players: players.map((p) => ({ ...p, name: 'A\u202e\u0000BCDEFGHIJKLMNOP', look: 99, bot: 'constructor' })) }).players[0]
-  assert.equal(odd.name, 'ABCDEFGHIJ'); assert.equal(odd.look, 0); assert.equal(odd.bot, null)
+  const players = Array.from({ length: 10 }, (_, i) => ({ name: `R${i}`, look: i, bot: i > 1 ? 'bruno' : null, team: i }))
+  assert.equal(checkStart({ seed: 1, crews: false, players }).players.length, 10)
+  for (const m of [{}, { seed: 1, players: [] }, { seed: 'x', players }, { seed: 1, crews: true, players }]) assert.equal(checkStart(m), null)
+  const odd = checkStart({ seed: 1, players: players.map((p) => ({ ...p, name: 'A\u202e\u0000BCDEFGHIJKLMNOP', look: 99, bot: 'constructor', color: 'url(x)' })) }).players[0]
+  assert.equal(odd.name, 'ABCDEFGHIJ'); assert.equal(odd.look, 0); assert.equal(odd.bot, null); assert.equal(odd.color, null)
 })
 test('two phones meet, and the same robot twice becomes two robots with two names', async () => {
   const { h, g } = await two()
@@ -44,7 +44,7 @@ test('two phones meet, and the same robot twice becomes two robots with two name
   g.me = { name: 'Bo', look: 3, heat: 1 }; g.t.changed(); assert.equal(h.view.players[1].name, 'Bo'); assert.match(h.view.say, /Bo is in/)
   h.t.close(); g.t.close()
 })
-test('only the host can start, both get the same match, and two humans share a team', async () => {
+test('only the host can start, both get the same match, and two humans share a crew', async () => {
   const { h, g } = await two()
   g.t.start(); assert.equal(g.began.length, 0)
   h.t.start(); assert.equal(h.began.length, 1); assert.equal(g.began.length, 1)
@@ -52,9 +52,9 @@ test('only the host can start, both get the same match, and two humans share a t
   assert.equal(f(h)[0][2], f(h)[1][2]); assert.equal(new Set(f(h).map((x) => x[2])).size, 3)
   h.t.close(); g.t.close()
 })
-test('everyone alone gives six sides', async () => {
-  const { h, g } = await two(); h.t.sides('free'); assert.equal(g.view.sides, 'free'); h.t.start()
-  assert.equal(new Set(g.session.world.fighters.map((x) => x.team)).size, 6); h.t.close(); g.t.close()
+test('everyone alone gives ten sides', async () => {
+  const { h, g } = await two(); h.t.sides('riot'); assert.equal(g.view.sides, 'riot'); h.t.start()
+  assert.equal(new Set(g.session.world.fighters.map((x) => x.team)).size, 10); h.t.close(); g.t.close()
 })
 test('a third person is told the match is full and changes nothing', async () => {
   const { h, g, phone } = await two(); const c = phone(); c.t.arrive(`#${h.t.code}`); await beat()
@@ -71,12 +71,4 @@ test('the friend leaving mid match leaves the host playing; the host leaving end
 test('again needs both', async () => {
   const { h, g } = await two(); h.t.start(); g.session.again(); assert.match(g.t.wait, /Asked/); assert.match(h.t.wish, /wants another/); assert.equal(h.began.length, 1)
   h.session.again(); assert.equal(h.began.length, 2); assert.equal(g.began.length, 2); h.t.close(); g.t.close()
-})
-test('the host picks how long the match is, and the friend is told', async () => {
-  const { h, g } = await two({ name: '', look: 0, heat: 1, minutes: 5 }, { name: '', look: 1, heat: 1, minutes: 2 })
-  assert.equal(h.view.minutes, 5); assert.equal(g.view.minutes, 5); h.me.minutes = 2; h.t.changed(); await beat(); assert.equal(g.view.minutes, 2)
-  h.t.start(); assert.equal(g.session.world.time, 120); assert.equal(h.session.world.time, 120); h.t.close(); g.t.close()
-})
-test('an odd saved length falls back to three minutes', async () => {
-  const { h, g } = await two({ name: '', look: 0, heat: 1, minutes: 'x' }); h.t.start(); assert.equal(g.session.world.time, 180); h.t.close(); g.t.close()
 })

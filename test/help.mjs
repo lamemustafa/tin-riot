@@ -1,23 +1,15 @@
-import { createWorld, step, fighter } from '../src/sim/world.mjs'
-import { createMinds, think } from '../src/sim/bots.mjs'
+import { createWorld, fighter, step } from '../src/sim/world.mjs'
+import { buildHeap } from '../src/sim/heap.mjs'
 import { STEP } from '../src/sim/config.mjs'
-export const still = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, dash: false, bomb: false, take: false, assist: 0 }
-export const hold = (more) => ({ ...still, ...more })
-// Two robots in an open spot, play already started, nothing else going on.
-export function duel({ apart = 200, seed = 3, ...more } = {}) {
-  const w = createWorld({ seed, count: 0, players: [{ id: 'a', name: 'A', team: 0, look: 0 }, { id: 'b', name: 'B', team: 1, look: 1 }], ...more })
-  step(w, {}, STEP); w.items.length = 0
-  const a = fighter(w, 'a'), b = fighter(w, 'b')
-  for (const f of [a, b]) { f.safe = 0; f.dead = 0; f.vx = f.vy = 0; f.y = 1270 }
-  a.x = 900; b.x = 900 + apart; a.aim = 0; a.face = 1
-  return { w, a, b }
+// A quiet stage: two robots, `a` and `b`, on the floor of an early storey, nothing lying about, no countdown.
+export function stage(more = {}, seed = BARE) {
+  const w = createWorld({ seed, count: 0.001, players: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], ...more })
+  step(w); w.items = []; w.crates = []
+  const [a, b, c] = 'abc'.split('').map((id) => fighter(w, id)); for (const f of [a, b, c]) { f.safe = 0; f.hurt = 0 }
+  c.x = 200; c.y = -26; c.safe = 1e9; park(w, a, 1700); park(w, b, 1900)
+  return { w, a, b, c, run: (n, inputs = {}) => { const seen = []; for (let i = 0; i < n; i++) { step(w, typeof inputs === 'function' ? inputs(i) : inputs, STEP); seen.push(...w.events); c.x = 200; c.y = -26; c.vy = 0; w.time = Math.min(w.time, 10); c.hp = 130 } return seen } }
 }
-export function run(w, seconds, inputs = {}, each = () => {}) {
-  for (let i = 0; i < Math.round(seconds / STEP); i++) { step(w, typeof inputs === 'function' ? inputs(i) : inputs, STEP); if (each(w.events, i) === false) return i * STEP }
-  return seconds
-}
-export function match({ players, heat = 4, seed = 1, time, each = () => {}, over = {} }) {
-  const w = createWorld({ players, seed, time }), minds = createMinds(w, heat, seed); let n = 0
-  while (w.phase !== 'over' && n++ < 60 * 260) { step(w, { ...think(w, minds, STEP), ...over }, STEP); each(w) }
-  return w
-}
+// Clears the floor of storey 0 around x, so that nothing is in the way.
+export function park(w, f, x) { f.x = x; f.y = -26; f.vx = f.vy = 0; f.ground = true }
+// This tower has nothing on its lowest floor between 1500 and 2300. A change to the builder may need another number.
+export const BARE = 393

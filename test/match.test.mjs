@@ -1,51 +1,41 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { match, still } from './help.mjs'
-import { MAPS, grid, CELL } from '../src/sim/map.mjs'
-import { lineup, RIVAL_LOOK } from '../src/game/lineup.mjs'
-import { createTally } from '../src/game/tally.mjs'
-import { standings, fighter } from '../src/sim/world.mjs'
-import { RULES, BODY } from '../src/sim/config.mjs'
-const six = (o) => lineup([{ name: 'You', look: 0 }], { seed: 5, ...o })
+import { BODY, RULES, TWIST_IDS } from '../src/sim/config.mjs'
+import { buildHeap, floorY, heap, meltAfter, route } from '../src/sim/heap.mjs'
+import { createWorld, step, up } from '../src/sim/world.mjs'
+import { createMinds, think } from '../src/sim/bots.mjs'
+import { lineup } from '../src/game/lineup.mjs'
+const play = (seed, heat = 5, crews = false, each = () => {}) => { const w = createWorld({ seed, crews, players: lineup([], { crews }) }), m = createMinds(w, heat, seed); while (w.phase !== 'over' && w.tick < 60 * 260) { step(w, think(w, m, 1 / 60)); each(w) } return w }
 
-test('a full match ends on time, nobody leaves the glasshouse, and points add up', () => {
-  const m = MAPS.glasshouse; let ko = 0, points = 0
-  const w = match({ players: six().map((p) => ({ ...p, bot: p.bot || 'rivet' })), heat: 5, seed: 11, each: (w) => {
-    for (const f of w.fighters) { assert.ok(Number.isFinite(f.x + f.y + f.vx + f.vy + f.hp)); if (f.dead <= 0) assert.ok(f.x > 0 && f.x < m.w && f.y > 0 && f.y < m.h) }
-    for (const e of w.events) if (e.k === 'beat') { ko++; if (e.by !== e.id) points += e.points }
-  } })
-  assert.equal(w.phase, 'over'); assert.ok(Math.abs(w.tick / 60 - RULES.time - RULES.count) < 1); assert.ok(ko > 20, `${ko} knock-outs`)
-  assert.equal(standings(w).reduce((n, t) => n + t.points, 0), points); assert.equal(w.fighters.reduce((n, f) => n + f.deaths, 0), ko)
+test('two hundred towers: from every place to stand there is a way to the roof', () => {
+  for (let s = 1; s <= 200; s++) { const m = buildHeap(s), roof = m.nav.nodes.find((n) => n.tier === RULES.tiers - 1); for (const n of m.nav.nodes.filter((_, i) => i % 9 === 0)) assert.ok(route(m, n, roof, 1e9), `tower ${s} at ${n.x},${n.y}`); assert.equal(m.starts.length, RULES.robots); assert.ok(m.guns.length >= 8 && m.crates.length >= 6) }
 })
-test('doing nothing loses', () => {
-  for (const seed of [1, 2, 3]) { const w = match({ players: six(), heat: 1, seed, over: { a: still } }), t = standings(w), me = fighter(w, 'a'); assert.notEqual(t[0].team, 0); assert.equal(me.points, 0); assert.ok(me.deaths >= 2) }
+test('nobody starts or lies inside a wall', () => { for (let s = 1; s < 60; s++) { const m = heap(s); for (const [x, y] of [...m.starts, ...m.guns, ...m.crates]) assert.ok(!m.solids.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h), `${s}`) } })
+test('the same seed plays the same match', () => { const a = play(11), b = play(11); assert.equal(a.tick, b.tick); assert.deepEqual(a.fighters.map((f) => [f.kos, f.place, f.x]), b.fighters.map((f) => [f.kos, f.place, f.x])) })
+test('every match ends with one robot standing, every place is given once, and nobody leaves the world', () => {
+  for (const seed of [21, 22, 23, 24]) {
+    const w = play(seed, 3 + seed % 5, false, (w) => { for (const f of w.fighters) if (up(f)) assert.ok(Number.isFinite(f.x + f.y) && f.x >= 0 && f.x <= 4600 && f.y < 400 && f.parts.length <= 6) })
+    assert.equal(w.phase, 'over'); assert.ok(w.time < 190); assert.ok(w.fighters.filter((f) => !f.out).length <= 1); assert.deepEqual(w.fighters.map((f) => f.place).sort((a, b) => a - b).slice(1), [2, 3, 4, 5, 6, 7, 8, 9, 10])
+  }
 })
-test('the same seed plays the same match; another seed does not', () => {
-  const end = (seed) => JSON.stringify(match({ players: six().map((p) => ({ ...p, bot: p.bot || 'dot' })), seed, time: 40 }).fighters.map((f) => [f.x, f.y, f.points, f.hp]))
-  assert.equal(end(8), end(8)); assert.notEqual(end(8), end(9))
+test('three crews of three; one crew is left', () => { const w = play(31, 5, true); assert.equal(w.fighters.length, 9); assert.ok(new Set(w.fighters.filter((f) => !f.out).map((f) => f.team)).size <= 1) })
+test('beaten robots come back until the fourth siren; after that only with a spare they earned', () => {
+  let late = 0, early = 0; const spent = new Map(), paid = new Map(), earned = new Set(), count = (map, id) => map.set(id, (map.get(id) || 0) + 1)
+  play(41, 6, false, (w) => { for (const e of w.events) { if (e.k === 'crowned') count(paid, e.id); if (e.k === 'spare') { count(paid, e.id); assert.ok(!earned.has(e.id)); earned.add(e.id); assert.ok(w.fighters.find((f) => f.id === e.id).kos >= RULES.spare) } if (e.k === 'beat') { if (w.surge >= RULES.rebuilt) { late++; assert.equal(e.back, e.spent); if (e.spent) { count(spent, e.id); assert.ok(spent.get(e.id) <= (paid.get(e.id) || 0)) } } else { early++; assert.equal(e.back, true) } } } })
+  assert.ok(early > 0 && late > 0 && spent.size > 0)
 })
-test('hotter bots land more shots', () => {
-  const rate = (heat) => { let l = 0, f = 0; for (const seed of [1, 2, 3]) for (const p of match({ players: six().map((p) => ({ ...p, bot: p.bot || 'pip' })), heat, seed }).fighters) { l += p.landed; f += p.fired } return l / f }
-  const cool = rate(1), hot = rate(10); assert.ok(hot > cool * 1.15, `${cool} ${hot}`)
+test('the melt covers one storey a surge, leaves the next dry, and in the end takes everything', () => {
+  for (let n = 1; n <= RULES.surges; n++) { assert.ok(meltAfter(n) < floorY(n - 1)); assert.ok(meltAfter(n) > floorY(n) + 40) }
+  const w = createWorld({ seed: 5, players: [{ id: 'a' }, { id: 'b' }] }); while (w.phase !== 'over' && w.tick < 60 * 260) step(w, {}); assert.equal(w.phase, 'over'); assert.ok(w.time < 175, `${w.time}`)
 })
-test('every open place in the arena can be reached', () => {
-  const g = grid(MAPS.glasshouse), open = g.open || g.free || g.cells; assert.ok(open, Object.keys(g).join())
-  const W = g.w || g.cols || Math.ceil(MAPS.glasshouse.w / CELL), all = [...open.keys()].filter((i) => open[i]), seen = new Set([all[0]]), q = [all[0]]
-  while (q.length) { const i = q.pop(); for (const n of [i - W, i + W, i % W ? i - 1 : -1, i % W < W - 1 ? i + 1 : -1]) if (n >= 0 && n < open.length && open[n] && !seen.has(n)) { seen.add(n); q.push(n) } }
-  assert.equal(seen.size, all.length); assert.ok(all.length > 500)
+test('the melt hurts and throws a robot out again', () => {
+  const w = createWorld({ seed: 5, count: 0.01, players: [{ id: 'a' }, { id: 'b' }] }); step(w); const a = w.fighters[0]; a.x = 20; a.y = 66; a.safe = 0; step(w); step(w); assert.ok(a.hp < BODY.hp && a.vy < -500)
 })
-test('nobody starts on top of a rival', () => {
-  match({ players: six(), time: 1, each: (w) => { if (w.tick === 1) for (const a of w.fighters) for (const b of w.fighters) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > BODY.w * 6) } })
+test('the first match is gentler than heat 1, and heat 10 is sharper than both', () => { const m = (h) => [...createMinds(createWorld({ seed: 1, players: lineup([]) }), h).values()][0].level; assert.ok(m(0).miss > m(1).miss && m(1).miss > m(10).miss && m(1).react > m(10).react) })
+test('the crown goes to the first to beat two, then to whoever beats its owner, and pays one spare body at the 4th siren', () => {
+  let king = null, moves = 0, paid = 0
+  play(43, 6, false, (w) => { for (const e of w.events) { if (e.k === 'crown') { if (king) assert.equal(e.from, king); else assert.ok(w.fighters.find((f) => f.id === e.id).kos >= 2); king = e.id; moves++ } if (e.k === 'crowned') { paid++; assert.equal(e.id, king); assert.ok(w.fighters.find((f) => f.id === e.id).spare >= 1) } } king = w.crown })
+  assert.ok(moves > 1 && paid <= 1)
 })
-test('six turn up, all different, for one player, two players, and two on a team', () => {
-  const two = [{ name: 'A', look: 3 }, { name: 'B', look: 3 }]
-  for (const p of [six(), lineup(two, { seed: 2 }), lineup(two, { seed: 2, sides: 'team' })]) { assert.equal(p.length, 6); assert.equal(new Set(p.map((x) => x.look)).size, 6); assert.equal(new Set(p.map((x) => x.id)).size, 6); for (const b of p.filter((x) => x.bot)) assert.equal(b.look, RIVAL_LOOK[b.bot]) }
-  const t = lineup(two, { seed: 2, sides: 'team' }); assert.equal(t[0].team, t[1].team); assert.equal(new Set(t.map((x) => x.team)).size, 3); assert.equal(new Set(lineup(two, { seed: 2 }).map((x) => x.team)).size, 6)
-})
-test('the rival who beats you most always comes back', () => {
-  for (let seed = 1; seed < 30; seed++) assert.ok(six({ seed, rivals: { moth: [1, 9] } }).some((p) => p.bot === 'moth'))
-})
-test('the last screen tells the truth about the match', () => {
-  const t = createTally('a'); const w = match({ players: six(), heat: 1, seed: 4, over: { a: still }, each: (w) => t.events(w, w.events) }), r = t.result(w), me = fighter(w, 'a')
-  assert.equal(r.rows.length, 6); assert.equal(r.won, false); assert.equal(Object.values(t.lost).reduce((a, b) => a + b, 0) <= me.deaths, true); assert.deepEqual([...r.rows].map((x) => x.points), r.rows.map((x) => x.points).sort((a, b) => b - a)); assert.match(r.why, /won by|won on/)
-})
+test('every odd rule plays through to one winner', () => { for (const twist of TWIST_IDS) { const w = createWorld({ seed: 12, twist, players: lineup([]) }), minds = createMinds(w, 6, 3); while (w.phase !== 'over' && w.tick < 60 * 200) step(w, think(w, minds, 1 / 60)); assert.equal(w.phase, 'over', twist); assert.equal(w.fighters.filter((f) => f.place === 1).length, 1) } })
+test('crates and oil stay where the builder put them', () => { let stay = 0, all = 0; for (let s = 1; s <= 60; s++) { const w = createWorld({ seed: s, players: [{ id: 'a' }, { id: 'b' }], count: 0.01 }); for (const f of w.fighters) { f.x = 30; f.y = -9000 } const things = [...w.crates, ...w.items.filter((i) => i.kind === 'oil')], was = things.map((c) => c.y); for (let i = 0; i < 90; i++) step(w, {}); things.forEach((c, i) => { all++; if (Math.abs(c.y - was[i]) < 6) stay++ }) } assert.ok(stay / all > 0.95, `${stay} of ${all}`) })

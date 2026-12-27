@@ -4,14 +4,15 @@ Use Node 22 or newer and `npm ci --ignore-scripts`.
 
 | Area | Edit here | What must stay true |
 | --- | --- | --- |
-| Rules, guns, power-ups, movement | `src/sim/` | Plain data and seeded chance, sixty fixed steps a second. No screen, sound, clock or `Math.random` in here. |
+| Rules, movement, the melt, parts, crown | `src/sim/world.mjs`, `move.mjs` | Plain data and seeded chance, sixty fixed steps a second. No screen, sound, clock or `Math.random` in here. |
+| The tower | `src/sim/heap.mjs` | Built from a seed. From every place to stand there is a way to the roof. |
 | Rivals | `src/sim/bots.mjs` | A rival returns the same input object as a thumb. It gets no extra speed, health or damage. |
-| Numbers to tune | `src/sim/config.mjs` | Guns, power-ups and rules live in one place. |
+| Numbers to tune | `src/sim/config.mjs` | Guns, parts, stacks, odd rules and timing live in one place. `kit()` lays the parts on the gun. |
 | Drawing | `src/render/` | Reads the world and its events. Never changes them. Art is painted by code when the page loads. |
-| Sound | `src/audio/` | Voices are computed. Nothing plays before the first tap. |
+| Sound | `src/audio/` | Voices and music are computed. Nothing plays before the first tap. |
 | Thumbs, menus, match screen | `src/ui/` | Works at 390 pixels wide, upright and sideways. |
 | Starting and scoring a match | `src/game/` | |
-| Two phones | `src/net/` | The host decides everything. The guest sends only its input. |
+| Two phones | `src/net/` | The host decides everything. The guest sends only its input and guesses its own robot. |
 
 ## Keep parallel work safe
 
@@ -24,17 +25,17 @@ Changes to packet fields require a host and guest compatibility check. Check src
 | Question | Command |
 | --- | --- |
 | Is `docs/` current, and do the tests pass? | `npm run verify` |
-| How do matches between rivals come out? | `node tools/match.mjs` |
-| Can players tap Pause, turn the phone and enter or leave full screen? | `node tools/phone.mjs chromium` and `node tools/phone.mjs webkit` |
-| Does a whole match work in a browser? | `node tools/play.mjs webkit held` |
-| Can two browsers join one match? | `node tools/pair.mjs chromium webkit` |
-| What if the friend never comes, or leaves? | `node tools/apart.mjs` |
-| How long does a frame take? | `node tools/speed.mjs` |
+| How do matches between rivals come out? | `node tools/match.mjs 40 5 parts` |
+| How would a casual or a good player do at each level? | `node tools/player.mjs 40 casual` and `node tools/player.mjs 40 good` |
+| What does it look like, without a browser? | `node tools/pictures.mjs lib=/some/folder seed=5 at=6,22,40` |
+| One file that runs anywhere, for a private preview | `node tools/onepage.mjs` |
 
-The four sizes are held, wide, small and upright. Omit the size to run all four. Pair and disconnect tests connect to public rendezvous services. Run them only for an authorized multiplayer test with disposable browsers.
+The pictures need the package `@napi-rs/canvas` installed in the folder named by `lib`. Keep it out of this repository.
 
-The browser checks need Playwright with Chromium and WebKit, and `npm run dev` running. Always open a browser through `tools/browser.mjs`. It keeps tests silent.
+The tests play two phones in one process over a link that delays, shuffles and loses packets. A real match between two phones uses public rendezvous services. Do that only for an authorized test.
 
-No check here shows that the game is fun. Say so when no person has played a change.
+Open the page with `?look` to reach the running match as `window.riot`.
 
-Use [PRODUCT.md](PRODUCT.md) for control and motion decisions. After changing the renderer, run `node tools/aim.mjs` and `CALM=1 node tools/aim.mjs` against the development page. These checks isolate changes in the WebGL camera while a robot stays still. Also play a full match with a moving robot. Camera tracking and physical recoil matter there.
+No check here shows that the game is fun, and nothing here has touched a real phone. Say so when no person has played a change.
+
+Use [PRODUCT.md](PRODUCT.md) for control and motion decisions, and add what you found and rejected to [design/ROUNDS.md](design/ROUNDS.md).

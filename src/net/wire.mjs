@@ -1,13 +1,14 @@
-import { GUN_IDS, POWER_IDS } from '../sim/config.mjs'
-import { MAPS } from '../sim/map.mjs'
+import { GUN_IDS, PART_IDS } from '../sim/config.mjs'
+import { wear } from '../sim/world.mjs'
 // The two messages phones trade during a match, packed small so they fit in one or two packets.
 //   thumbs    friend -> host, 60 a second: the last few inputs, so a lost packet costs nothing
 //   picture   host -> friend, 30 a second: the whole match as it stands, plus events until they are confirmed
-export const VERSION = 2
-const KINDS = [...GUN_IDS, 'bomb', 'drip'], ITEMS = ['gun', 'power', 'oil'], TYPES = [...GUN_IDS, ...POWER_IDS, 'oil'], PHASES = ['count', 'play', 'over'], NONE = 255
-const P = 8, V = 8, A = 10000
+export const VERSION = 12
+const KINDS = [...GUN_IDS, 'bird'], ITEMS = ['gun', 'part', 'oil'], TYPES = [...GUN_IDS, ...PART_IDS, 'oil'], PHASES = ['count', 'play', 'over'], NONE = 255
+const P = 6, V = 8, A = 10000
 // What the friend's phone needs exactly, to replay its own moves and land in the same place.
-const OWN = ['x', 'y', 'vx', 'vy', 'fuel', 'rest', 'dash', 'dashWait', 'dx', 'dy', 'stun', 'cool', 'bombWait', 'overclock', 'feather', 'mirror', 'safe', 'aim', 'hurt']
+const OWN = ['x', 'y', 'vx', 'vy', 'fuel', 'dash', 'dashWait', 'dx', 'dy', 'stun', 'cool', 'plateWait', 'safe', 'aim', 'hurt', 'early', 'coyote', 'stood', 'wind', 'spin', 'dip']
+const FLAGS = ['ground', 'rising', 'upHeld', 'dashHeld', 'plateHeld']
 
 function pen(size = 4096) {
   let view = new DataView(new ArrayBuffer(size)), at = 0
@@ -31,51 +32,59 @@ export const THUMBS = 1, PICTURE = 2
 
 // Both phones must move by exactly the same numbers, so thumbs are rounded before anyone uses them.
 const h = (v) => Math.max(-1, Math.min(1, Math.round((v || 0) * 100) / 100)) || 0
-export const round = (o) => ({ mx: h(o.mx), my: h(o.my), ax: h(o.ax), ay: h(o.ay), fire: !!o.fire, dash: !!o.dash, bomb: !!o.bomb, take: !!o.take, assist: h(o.assist) })
+export const round = (o) => ({ mx: h(o.mx), my: h(o.my), ax: h(o.ax), ay: h(o.ay), up: !!o.up, fire: !!o.fire, dash: !!o.dash, plate: !!o.plate, take: !!o.take, assist: h(o.assist) })
 
-export function packThumbs(seen, list) {
-  const w = pen(256); w.u8(THUMBS); w.u32(seen); w.u32(list.at(-1).seq); w.u8(list.length)
-  for (const { input: o } of list) { w.i8(o.mx * 100); w.i8(o.my * 100); w.i8(o.ax * 100); w.i8(o.ay * 100); w.u8(o.fire | o.dash << 1 | o.bomb << 2 | o.take << 3); w.u8(o.assist * 100) }
+export function packThumbs(seen, list, n = 0) {
+  const w = pen(256); w.u8(THUMBS); w.u8(n); w.u32(seen); w.u32(list.at(-1).seq); w.u8(list.length)
+  for (const { input: o } of list) { w.i8(o.mx * 100); w.i8(o.my * 100); w.i8(o.ax * 100); w.i8(o.ay * 100); w.u8(o.fire | o.dash << 1 | o.plate << 2 | o.take << 3 | o.up << 4); w.u8(o.assist * 100) }
   return w.done()
 }
 export function readThumbs(buffer) {
-  const r = eye(buffer); r.u8(); const seen = r.u32(), last = r.u32(), n = r.u8(), list = []
-  for (let i = 0; i < n; i++) { const o = { mx: r.i8() / 100, my: r.i8() / 100, ax: r.i8() / 100, ay: r.i8() / 100 }, b = r.u8(); list.push({ seq: last - n + 1 + i, input: round({ ...o, fire: b & 1, dash: b & 2, bomb: b & 4, take: b & 8, assist: r.u8() / 100 }) }) }
-  return { seen, list }
+  const r = eye(buffer); r.u8(); const go = r.u8(), seen = r.u32(), last = r.u32(), n = r.u8(), list = []
+  for (let i = 0; i < n; i++) { const o = { mx: r.i8() / 100, my: r.i8() / 100, ax: r.i8() / 100, ay: r.i8() / 100 }, b = r.u8(); list.push({ seq: last - n + 1 + i, input: round({ ...o, fire: b & 1, dash: b & 2, plate: b & 4, take: b & 8, up: b & 16, assist: r.u8() / 100 }) }) }
+  return { n: go, seen, list }
 }
 
 const small = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * (Math.abs(v) < 7 ? 100 : 1)) / (Math.abs(v) < 7 ? 100 : 1) : v
-export function packPicture(world, who, ack, batches) {
+export function packPicture(world, who, ack, batches, n = 0) {
   const w = pen(), f = world.fighters, seat = (id) => { const i = f.findIndex((p) => p.id === id); return i < 0 ? NONE : i }
-  w.u8(PICTURE); w.u32(world.tick); w.u32(ack); w.u8(PHASES.indexOf(world.phase)); w.f32(world.clock); w.f32(world.left); w.u8(seat(world.bounty)); w.u8(f.length)
+  w.u8(PICTURE); w.u8(n); w.u32(world.tick); w.u32(ack); w.u8(PHASES.indexOf(world.phase)); w.f32(world.clock); w.f32(world.time); w.f32(world.melt); w.u8(world.surge); w.f32(Math.max(0, world.rising)); w.u8(seat(world.crown)); w.u8(f.length)
   for (const p of f) {
-    w.i16(p.x * P); w.i16(p.y * P); w.i16(p.vx * V); w.i16(p.vy * V); w.i16(p.aim * A); w.u8(p.ground | p.jet << 1 | (p.dash > 0) << 2 | (p.face > 0) << 3)
-    w.u8(p.fuel * 250); w.u8(Math.ceil(p.hp)); w.u8(p.hurt * 25); w.u8(p.dead * 100); w.u8(p.safe * 100); w.u8(GUN_IDS.indexOf(p.gun)); w.u8(p.ammo === Infinity ? NONE : p.ammo); w.u8(p.bombs)
-    w.u8(p.overclock * 20); w.u8(p.feather * 20); w.u8(p.mirror * 20); w.u8(p.shell); w.u8(p.burn * 100); w.u8(p.stun * 200); w.u8(p.dashWait * 100); w.u8(p.scrap); w.i16(p.points); w.u8(p.kills); w.u8(p.deaths); w.u8(p.streak); w.u8(p.best)
-    w.u16(p.dealt); w.u16(p.fired); w.u16(p.landed); w.u8(seat(p.nemesis))
+    w.i16(p.x * P); w.i16(p.y * P); w.i16(p.vx * V); w.i16(p.vy * V); w.i16(p.aim * A); w.u8(p.ground | p.jet << 1 | (p.dash > 0) << 2 | (p.face > 0) << 3 | p.out << 4 | p.spare << 5 | !!p.earned << 7)
+    w.u8(p.fuel * 250); w.u8(Math.ceil(p.hp)); w.u8(p.hurt * 25); w.u8(p.dead * 100); w.u8(p.safe * 100); w.u8(GUN_IDS.indexOf(p.gun)); w.u16(p.ammo === Infinity ? 65535 : p.ammo); w.u8(p.plates); w.u8(p.dashes); w.u8(p.wind * 200); w.u8(p.spin * 250)
+    w.u8(p.parts.length); for (const q of p.parts) w.u8(PART_IDS.indexOf(q))
+    w.u8(p.kos); w.u8(p.falls); w.u8(p.streak); w.u8(p.place); w.u8(p.dips); w.u16(p.dodges); w.u16(p.dealt); w.u8(seat(p.lastBy)); w.u8(seat(p.nemesis))
   }
-  const own = f.find((p) => p.id === who); for (const k of OWN) w.f32(own[k]); w.u8(own.ground | own.dashHeld << 1 | own.bombHeld << 2)
+  const own = f.find((p) => p.id === who); for (const k of OWN) w.f32(own[k]); w.u8(FLAGS.reduce((b, k, i) => b | !!own[k] << i, 0))
   const shots = world.shots.slice(-250); w.u8(shots.length)
-  for (const s of shots) { w.u16(s.id & 65535); w.u8(KINDS.indexOf(s.kind)); w.u8(seat(s.by)); w.u8(s.level); w.i16(s.x * P); w.i16(s.y * P); w.i16(s.vx * V); w.i16(s.vy * V); w.u8(s.life * 50) }
-  w.u8(world.items.length); for (const i of world.items) { w.u16(i.id & 65535); w.u8(ITEMS.indexOf(i.kind)); w.u8(TYPES.indexOf(i.type)); w.u8(i.ammo === Infinity ? NONE : i.ammo); w.i16(i.x * P); w.i16(i.y * P); w.u8(i.life * 10); w.u8(i.spot < 0 ? NONE : i.spot) }
-  const scraps = world.scraps.slice(-120); w.u8(scraps.length); for (const s of scraps) { w.u16(s.id & 65535); w.i16(s.x * P); w.i16(s.y * P); w.u8(s.life * 20) }
-  w.text(batches.length ? JSON.stringify(batches, small) : '')
+  for (const s of shots) { w.u16(s.id & 65535); w.u8(KINDS.indexOf(s.kind)); w.u8(seat(s.by)); w.i16(s.x * P); w.i16(s.y * P); w.i16(s.vx * V); w.i16(s.vy * V); w.u8(s.age * 100); w.u8(s.radius * 8) }
+  w.u8(world.plates.length); for (const p of world.plates) { w.u16(p.id & 65535); w.u8(seat(p.by)); w.i16(p.x * P); w.i16(p.y * P); w.u8(p.h > p.w); w.u8(p.w); w.u8(p.h); w.u8(p.hp); w.u8(p.full); w.u8(p.age * 25) }
+  const items = world.items.slice(-120); w.u8(items.length); for (const i of items) { w.u16(i.id & 65535); w.u8(ITEMS.indexOf(i.kind)); w.u8(TYPES.indexOf(i.type)); w.u16(i.ammo); w.i16(i.x * P); w.i16(i.y * P); w.u8(Math.min(25, i.life) * 10); w.u8(!!i.still | !!i.chute << 1) }
+  w.u8(world.crates.length); for (const c of world.crates) { w.u16(c.id & 65535); w.i16(c.x * P); w.i16(c.y * P); w.u8(!!c.chute) }
+  const offers = world.offers.filter((o) => !o.wait).slice(0, 20); w.u8(offers.length); for (const o of offers) { w.u16(o.id & 65535); w.u8(seat(o.to)); w.u8(PART_IDS.indexOf(o.parts[0])); w.u8(PART_IDS.indexOf(o.parts[1])); w.u8(o.age * 25); w.u8(o.set); w.u8(o.arm * 100); w.i16(o.ax * P); w.i16(o.ay * P); w.i8(o.lx); w.i8(o.rx) }
+  // Oldest events first and only as many as fit; the rest go with the next picture.
+  const words = []; let size = 0; for (const b of batches) { const s = JSON.stringify(b, small); if (words.length && size + s.length > 7000) break; words.push(s); size += s.length }
+  w.text(words.length ? `[${words}]` : '')
   return w.done()
 }
 export function readPicture(buffer, ids) {
-  const r = eye(buffer), id = (i) => ids[i] ?? null; r.u8()
-  const s = { tick: r.u32(), ack: r.u32(), phase: PHASES[r.u8()], clock: r.f32(), left: r.f32(), bounty: id(r.u8()), fighters: [], shots: [], items: [], scraps: [] }
+  const r = eye(buffer), id = (i) => ids[i] ?? null, must = (list, i) => { if (list[i] === undefined) throw new RangeError('unknown'); return list[i] }; r.u8()
+  const s = { n: r.u8(), tick: r.u32(), ack: r.u32(), phase: must(PHASES, r.u8()), clock: r.f32(), time: r.f32(), melt: r.f32(), surge: r.u8(), rising: r.f32(), crown: id(r.u8()), fighters: [], shots: [], plates: [], items: [], crates: [], offers: [] }
   for (let n = r.u8(), i = 0; i < n; i++) {
     const p = { id: id(i), x: r.i16() / P, y: r.i16() / P, vx: r.i16() / V, vy: r.i16() / V, aim: r.i16() / A }, b = r.u8()
-    Object.assign(p, { ground: !!(b & 1), jet: !!(b & 2), dash: b & 4 ? .1 : 0, face: b & 8 ? 1 : -1, fuel: r.u8() / 250, hp: r.u8(), hurt: r.u8() / 25, dead: r.u8() / 100, safe: r.u8() / 100, gun: GUN_IDS[r.u8()] })
-    p.ammo = r.u8(); if (p.ammo === NONE) p.ammo = Infinity
-    Object.assign(p, { bombs: r.u8(), overclock: r.u8() / 20, feather: r.u8() / 20, mirror: r.u8() / 20, shell: r.u8(), burn: r.u8() / 100, stun: r.u8() / 200, dashWait: r.u8() / 100, scrap: r.u8(), points: r.i16(), kills: r.u8(), deaths: r.u8(), streak: r.u8(), best: r.u8(), dealt: r.u16(), fired: r.u16(), landed: r.u16(), nemesis: id(r.u8()) })
+    Object.assign(p, { ground: !!(b & 1), jet: !!(b & 2), dash: b & 4 ? 0.1 : 0, face: b & 8 ? 1 : -1, out: !!(b & 16), spare: b >> 5 & 3, earned: !!(b & 128), fuel: r.u8() / 250, hp: r.u8(), hurt: r.u8() / 25, dead: r.u8() / 100, safe: r.u8() / 100, gun: must(GUN_IDS, r.u8()), ammo: r.u16() })
+    if (p.ammo === 65535) p.ammo = Infinity
+    Object.assign(p, { plates: r.u8(), dashes: r.u8(), wind: r.u8() / 200, spin: r.u8() / 250, parts: [] })
+    for (let k = r.u8(); k > 0; k--) p.parts.push(must(PART_IDS, r.u8())); wear(p)
+    Object.assign(p, { kos: r.u8(), falls: r.u8(), streak: r.u8(), place: r.u8(), dips: r.u8(), dodges: r.u16(), dealt: r.u16(), lastBy: id(r.u8()), nemesis: id(r.u8()) })
     s.fighters.push(p)
   }
-  s.own = {}; for (const k of OWN) s.own[k] = r.f32(); const b = r.u8(); s.own.ground = !!(b & 1); s.own.dashHeld = !!(b & 2); s.own.bombHeld = !!(b & 4)
-  for (let n = r.u8(); n > 0; n--) { const q = { id: r.u16(), kind: KINDS[r.u8()], by: id(r.u8()), level: r.u8(), x: r.i16() / P, y: r.i16() / P, vx: r.i16() / V, vy: r.i16() / V, life: r.u8() / 50 }; s.shots.push(q) }
-  for (let n = r.u8(); n > 0; n--) { const q = { id: r.u16(), kind: ITEMS[r.u8()], type: TYPES[r.u8()], ammo: r.u8(), x: r.i16() / P, y: r.i16() / P, life: r.u8() / 10, spot: r.u8(), vy: 0 }; if (q.spot === NONE) q.spot = -1; s.items.push(q) }
-  for (let n = r.u8(); n > 0; n--) s.scraps.push({ id: r.u16(), x: r.i16() / P, y: r.i16() / P, life: r.u8() / 20 })
+  s.own = {}; for (const k of OWN) s.own[k] = r.f32(); const b = r.u8(); FLAGS.forEach((k, i) => { s.own[k] = !!(b & 1 << i) })
+  for (let n = r.u8(); n > 0; n--) s.shots.push({ id: r.u16(), kind: must(KINDS, r.u8()), by: id(r.u8()), x: r.i16() / P, y: r.i16() / P, vx: r.i16() / V, vy: r.i16() / V, age: r.u8() / 100, radius: r.u8() / 8 })
+  for (let n = r.u8(); n > 0; n--) { const q = { id: r.u16(), by: id(r.u8()), x: r.i16() / P, y: r.i16() / P }; r.u8(); Object.assign(q, { w: r.u8(), h: r.u8(), hp: r.u8(), full: r.u8() || 1, age: r.u8() / 25 }); s.plates.push(q) }
+  for (let n = r.u8(); n > 0; n--) { const q = { id: r.u16(), kind: must(ITEMS, r.u8()), type: must(TYPES, r.u8()), ammo: r.u16(), x: r.i16() / P, y: r.i16() / P, life: r.u8() / 10 }, f = r.u8(); q.still = !!(f & 1); q.chute = !!(f & 2); s.items.push(q) }
+  for (let n = r.u8(); n > 0; n--) s.crates.push({ id: r.u16(), x: r.i16() / P, y: r.i16() / P, chute: !!r.u8(), hp: 1 })
+  for (let n = r.u8(); n > 0; n--) s.offers.push({ id: r.u16(), to: id(r.u8()), parts: [must(PART_IDS, r.u8()), must(PART_IDS, r.u8())], age: r.u8() / 25, set: !!r.u8(), arm: r.u8() / 100, ax: r.i16() / P, ay: r.i16() / P, lx: r.i8(), rx: r.i8() })
   const words = r.text(); s.batches = words ? JSON.parse(words) : []
   return s
 }
