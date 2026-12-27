@@ -3,7 +3,7 @@ import { clear, floorY, heap, nearest, ray, route } from './heap.mjs'
 import { clamp, random, turn } from './math.mjs'
 import { foes, lead, up, wants } from './world.mjs'
 
-// Eleven rivals. They differ in what they want, so each one can be learned and punished.
+// Ten rivals. They differ in what they want, so each one can be learned and punished.
 // range: how close they like it. brave: how long they stay when hurt. climb: how early they leave a storey.
 export const RIVALS = {
   bruno: { name: 'Bruno', line: 'Runs straight at you', range: 0.35, brave: 0.95, greed: 0.3, climb: 0.3, hop: 0.5, likes: ['splitter', 'drumroll'] },
@@ -16,7 +16,6 @@ export const RIVALS = {
   moss: { name: 'Moss', line: 'Hides behind plates', range: 0.75, brave: 0.45, greed: 0.5, climb: 0.6, hop: 0.2, likes: ['drumroll', 'thumper'], walls: true },
   pogo: { name: 'Pogo', line: 'Never on the ground', range: 0.5, brave: 0.7, greed: 0.4, climb: 0.6, hop: 1.5, likes: ['ripper', 'splitter'] },
   gus: { name: 'Gus', line: 'Hunts the hurt', range: 0.6, brave: 0.65, greed: 0.4, climb: 0.4, hop: 0.5, likes: ['drumroll', 'stitcher'], vulture: true },
-  tilly: { name: 'Tilly', line: 'Small gun, good aim', range: 0.75, brave: 0.6, greed: 0.2, climb: 0.5, hop: 0.7, likes: ['tapper', 'needle'] },
 }
 export const RIVAL_IDS = Object.keys(RIVALS)
 
