@@ -100,3 +100,7 @@ Red team: a last gate for the player and a last gate for the code. Both said: no
 Checked and sound: 105 full matches through the real page code with a stand-in page, 100 matches under every odd rule, 50,400 camera positions without a hole in the picture, 20 matches over a simulated link.
 
 What no round could check: a real phone's frame rate, the feel of two thumbs, sound by ear, a real connection between two phones, and whether it is fun.
+
+## Round 5
+
+One last look at the final changes: nothing that blocks a release. It found that a small phone held upright in its browser got the layout meant for tall screens, that Pause forgot its warning about Today after a visit to Settings, and that one unlearned tip could block the next. All fixed. This is where the loop stopped, because what is left needs a person with a phone.

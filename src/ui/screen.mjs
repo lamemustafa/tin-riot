@@ -26,6 +26,7 @@ export function createScreen(fit, upright) {
   for (const event of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(event, changed)
   function tips() {
     const panel = document.getElementById('screen-help')
+    const got = panel?.querySelector('button'); if (got) got.onclick = (e) => { e.preventDefault(); panel.close() } // a page inside another page may not send forms
     if (panel.open) return
     panel.showModal()
   }

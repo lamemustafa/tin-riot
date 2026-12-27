@@ -20,7 +20,7 @@ const stage = createStage($('stage'), { upright: () => saved.upright })
 let scene
 try { scene = createScene($('view'), { calm: saved.calm || still }) } catch (e) { $('wait').innerHTML = '<b>Tin Riot</b><p>This browser cannot draw the game. Try a newer one.</p>'; throw e }
 const sound = createSound({ on: saved.sound, music: saved.music })
-const input = createInput($('pad'), { at: stage.at, own: saved, keep: () => save(), nearest, onKey: (e) => { if (e.code === 'Escape' && mode === 'match') menu.screen === 'setup' || menu.screen === 'arrange' ? menu.pause(!match.solo) : paused || menu.screen === 'pause' ? resume() : pause(); if (e.code === 'Enter' && menu.screen === 'over' && mode === 'over') go.again() } })
+const input = createInput($('pad'), { at: stage.at, own: saved, keep: () => save(), nearest, onKey: (e) => { if (e.code === 'Escape' && mode === 'match') menu.screen === 'setup' || menu.screen === 'arrange' ? menu.pause(!match.solo, counts()) : paused || menu.screen === 'pause' ? resume() : pause(); if (e.code === 'Enter' && menu.screen === 'over' && mode === 'over') go.again() } })
 const hud = createHud(hudBox, input)
 
 // mode: home (bots fight behind the menu), match, over
@@ -60,7 +60,7 @@ function solo() {
   const twist = day ? twistOf(day) : saved.matches >= 4 && Math.random() < 0.34 ? TWIST_IDS[Math.floor(Math.random() * TWIST_IDS.length)] : null
   begin(createLocal({ players: lineup(people(), { crews }), seed: s, heat: day ? 3 : !saved.taught ? 0 : crews ? saved.heatCrews : saved.heat, crews, twist }))
 }
-function pause() { if (mode !== 'match' || ending) return; paused = match.solo; stage.light(false); input.active(false); menu.pause(!match.solo, !!day && saved.daily?.day !== day); if (paused) { sound.thrust(0); sound.heat(0); sound.mood('menu') } }
+function pause() { if (mode !== 'match' || ending) return; paused = match.solo; stage.light(false); input.active(false); menu.pause(!match.solo, counts()); if (paused) { sound.thrust(0); sound.heat(0); sound.mood('menu') } }
 function resume() { paused = false; stage.light(true); menu.hide(); input.active(!match.mine?.out); last = performance.now() }
 // The last screen, drawn again when a friend asks for another match or leaves
 function ended() { if (!match.solo) { result.wait = together.wait; result.note = together.wish; result.stay = together.stay } menu.over(result) }
@@ -79,7 +79,8 @@ const together = createTogether({
   note: (big, small) => { if (mode === 'match') hud.announce(big, small, '', 2, 4) }, refresh: () => { if (mode === 'over' && !match.solo) ended() },
 }, () => ({ name: saved.name, look: saved.look, color: coat(), heat: saved.heat, heatCrews: saved.heatCrews }))
 // Walking out of Today is still your try for the day.
-function forfeit() { if (mode === 'match' && match.solo && day && match.world.phase !== 'count' && saved.daily?.day !== day) { record(saved, { ...tally.result(match.world), won: false, place: Math.max(2, match.world.fighters.filter((f) => !f.out).length) }, { daily: day }); save() } }
+function counts() { return mode === 'match' && match.solo && !!day && match.world.phase !== 'count' && saved.daily?.day !== day }
+function forfeit() { if (counts()) { record(saved, { ...tally.result(match.world), won: false, place: Math.max(2, match.world.fighters.filter((f) => !f.out).length) }, { daily: day }); save() } }
 const leave = () => { forfeit(); together.close(); home() }
 function set(k) {
   if (k === 'calm') scene.calmer(saved.calm || still); else if (k === 'upright') { stage.fit(); if (document.fullscreenElement) stage.fill() } else if (k === 'buzz') { if (saved.buzz) navigator.vibrate?.(20) } else input.layout()
@@ -92,7 +93,7 @@ async function tell() {
 const go = {
   screen: stage.toggle, tap: () => { sound.unlock(); sound.play('tap', { gain: 0.5 }) }, sound: () => sound.set(saved.sound, saved.music), set, tell,
   setup: () => { input.arrange(false); menu.setup(menu.screen === 'home' || menu.screen === 'pause' ? menu.screen : null) }, arrange: () => { menu.arrange(); input.arrange(true) }, reset: () => { save({ dash: null, plate: null }); input.layout() },
-  done: () => { save(); menu.from === 'pause' ? menu.pause(!match.solo) : menu.home() },
+  done: () => { save(); menu.from === 'pause' ? menu.pause(!match.solo, counts()) : menu.home() },
   play: solo, again: () => match.again ? match.again() : solo(), home: leave, leave, resume, look: () => together.changed(), named: () => { clearTimeout(typing); typing = setTimeout(together.changed, 500) },
   friend: () => together.create(), share: () => together.share(), sides: (v) => together.sides(v), start: () => together.start(), retry: () => together.retry(),
 }
