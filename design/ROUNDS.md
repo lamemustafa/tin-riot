@@ -82,3 +82,21 @@ Also: names of prizes hang under them and damage numbers higher up, the camera l
 Rejected:
 - Paying the crown only to those who keep fighting: in scripts, taking it and then hiding won 64% against 49%, but the script always knew where the crown was. Now everybody sees who has it, which is a better answer than another rule.
 - Setting plates when the thumb lifts, to avoid mistakes: a wall that comes late is no wall.
+
+## Round 4
+
+Red team: a last gate for the player and a last gate for the code. Both said: nothing big is left, show it.
+
+| Found | What we did |
+| --- | --- |
+| Tips lay over your own robot in 21 to 46% of the frames they were up | They sit at the bottom edge between the thumbs |
+| The tip about dashing stayed up for 45 of the first 70 seconds | No line stays longer than a few seconds |
+| An aiming thumb that landed on Swap took the gun | A swap happens when the thumb lifts, and only if it did not push on |
+| Losing the last duel was silent | The losing tune comes with the last screen, once |
+| Wobbling while running could count as a flick up | A flick has to leave the ring's middle |
+| You could walk out of a bad Today and try again | Leaving uses the try, and Pause says so |
+| Upright: title, countdown and big calls touched other things | Moved |
+
+Checked and sound: 105 full matches through the real page code with a stand-in page, 100 matches under every odd rule, 50,400 camera positions without a hole in the picture, 20 matches over a simulated link.
+
+What no round could check: a real phone's frame rate, the feel of two thumbs, sound by ear, a real connection between two phones, and whether it is fun.

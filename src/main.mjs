@@ -60,7 +60,7 @@ function solo() {
   const twist = day ? twistOf(day) : saved.matches >= 4 && Math.random() < 0.34 ? TWIST_IDS[Math.floor(Math.random() * TWIST_IDS.length)] : null
   begin(createLocal({ players: lineup(people(), { crews }), seed: s, heat: day ? 3 : !saved.taught ? 0 : crews ? saved.heatCrews : saved.heat, crews, twist }))
 }
-function pause() { if (mode !== 'match' || ending) return; paused = match.solo; stage.light(false); input.active(false); menu.pause(!match.solo); if (paused) { sound.thrust(0); sound.heat(0); sound.mood('menu') } }
+function pause() { if (mode !== 'match' || ending) return; paused = match.solo; stage.light(false); input.active(false); menu.pause(!match.solo, !!day && saved.daily?.day !== day); if (paused) { sound.thrust(0); sound.heat(0); sound.mood('menu') } }
 function resume() { paused = false; stage.light(true); menu.hide(); input.active(!match.mine?.out); last = performance.now() }
 // The last screen, drawn again when a friend asks for another match or leaves
 function ended() { if (!match.solo) { result.wait = together.wait; result.note = together.wish; result.stay = together.stay } menu.over(result) }
@@ -70,7 +70,7 @@ function finish() {
   if (coach) saved.taught++
   save(); stage.light(false); hudBox.classList.remove('on'); stop.classList.remove('on'); input.arrange(false); input.active(false); coach = null; ending = 0; sound.thrust(0); sound.heat(0)
   watch = match.mine.lastBy && up(fighter(match.world, match.mine.lastBy)) ? match.mine.lastBy : null
-  result = r; ended(); sound.mood('over'); if (match.world.phase !== 'over') sound.play('lost', { gain: 0.8 })
+  result = r; ended(); sound.mood('over'); if (!r.won) sound.play('lost', { gain: 0.8 })
 }
 // Out, but my crew is not: stay and watch, because they can still win it for all of us.
 const crewOf = () => { const f = match.mine, w = match.world; return f && w.crews ? w.fighters.filter((q) => q.team === f.team && !q.out) : [] }
@@ -78,7 +78,9 @@ const together = createTogether({
   room: (v) => { if (mode !== 'home') home(true); menu.room(v) }, begin, screen: () => menu.screen, playing: () => mode === 'match', end: () => home(true),
   note: (big, small) => { if (mode === 'match') hud.announce(big, small, '', 2, 4) }, refresh: () => { if (mode === 'over' && !match.solo) ended() },
 }, () => ({ name: saved.name, look: saved.look, color: coat(), heat: saved.heat, heatCrews: saved.heatCrews }))
-const leave = () => { together.close(); home() }
+// Walking out of Today is still your try for the day.
+function forfeit() { if (mode === 'match' && match.solo && day && match.world.phase !== 'count' && saved.daily?.day !== day) { record(saved, { ...tally.result(match.world), won: false, place: Math.max(2, match.world.fighters.filter((f) => !f.out).length) }, { daily: day }); save() } }
+const leave = () => { forfeit(); together.close(); home() }
 function set(k) {
   if (k === 'calm') scene.calmer(saved.calm || still); else if (k === 'upright') { stage.fit(); if (document.fullscreenElement) stage.fill() } else if (k === 'buzz') { if (saved.buzz) navigator.vibrate?.(20) } else input.layout()
 }

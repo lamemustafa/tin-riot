@@ -5,6 +5,7 @@ export function createCoach(level, touch) {
   const T = touch ? { run: '<b>Left thumb</b> runs. Push it <b>up</b> to jump, hold to fly', fire: '<b>Right thumb</b>: tap to shoot the nearest, push and hold to aim', dash: '<b>Round button</b>, or two quick taps on the left: dash right through shots', plate: 'The <b>square button</b> sets a plate: a wall, or a floor in the air', drop: 'Yellow bars are open. Pull <b>down</b> to drop through' }
     : { run: '<b>A D</b> run. <b>W</b> jumps, hold it to fly', fire: '<b>Mouse</b> aims and fires', dash: '<b>Shift</b> dashes. Shots pass right through you', plate: '<b>E</b> sets a plate: a wall, or a floor in the air', drop: 'Yellow bars are open. <b>S</b> drops through them' }
   let last = '', since = 0, wait = 0, offers = 0, taps = 0, was = false
+  const spent = {} // seconds each line has been up; none of them nags
   return {
     // Returns the line to show now, or ''.
     read(w, f, o, dt) {
@@ -16,6 +17,8 @@ export function createCoach(level, touch) {
       else if (level < 2 && w.rising > 0 && w.rising < 5 && w.melt - f.y < 260) line = 'The melt is coming. <b>Go up!</b>'
       else if (level < 1) line = did.fire < 0.8 && w.time > 4 ? T.fire : did.run < 0.7 || did.jump < 0.3 ? T.run : did.fire < 0.8 ? T.fire : w.time > 16 && did.dash < 0.1 ? T.dash : ''
       else if (level < 2) line = w.time > 5 && did.dash < 0.1 && w.time < 20 ? T.dash : w.time > 20 && did.plate < 1 && w.time < 42 ? T.plate : w.time > 42 && did.drop < 0.1 && f.on && w.time < 60 ? T.drop : ''
+      if (line && !offer && (spent[line] || 0) > (line === T.run || line === T.fire ? 14 : 6)) line = ''
+      if (line) spent[line] = (spent[line] || 0) + dt
       if (line !== last) { if (last.startsWith('Your prize')) offers++; if (last && !line) wait = 0.8; last = line; since = 0 }
       since += dt; wait -= dt
       return line && (wait <= 0 || offer) ? line : ''
