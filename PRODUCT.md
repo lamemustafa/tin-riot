@@ -6,28 +6,29 @@ product
 
 ## Users
 
-Two friends on their phones can join through a link. Bots fill the other four places. A player can also start alone or use a keyboard and mouse.
+One person with a phone and two minutes. Bots are always ready. A friend can join by link, on the same crew or against each other. A keyboard and mouse work too.
 
 ## Product purpose
 
-Make a whole fight fit into a short break. Players should be able to fly with one thumb, track a rival with the other and try a new trick in the next match. A two-minute round is a complete game.
+Give the last-one-standing thrill of a battle royale in the time it takes to wait for a bus, without the waiting, the looting and the shop. You climb, you fight, and by the roof you are a contraption that nobody else built.
 
 ## Brand personality
 
-Playful, scrappy, quick. Six tin robots fight in an overgrown glasshouse. A name like Bellows should make sense once you see the gun kick.
+Playful, scrappy, quick. Household things came alive and are fighting over a scrap tower. A bucket, a toaster and a teapot are funnier than soldiers.
 
 ## Anti-references
 
-Avoid long waits for opponents, a long loot phase, camera kicks that move the target and prompts that cover the fight. Keep characters, weapons, sounds and levels original.
+Avoid long loot phases, menus in the middle of a fight, prompts that cover the target, upgrades for sale, homing shots, slow and poison, and bots that pretend to be people. Keep characters, weapons, sounds and places original.
 
 ## Design principles
 
-- Keep the target steady while guns and robots react.
-- Make each weapon teach a trick through its behavior.
-- Leave room for two thumbs and the next dodge.
-- Keep the same physics for human players and bots.
-- Show the cost of a mistake quickly and let the next attempt start quickly.
+- Up is safe. Anyone can read that without a map.
+- What you win is on your body, and other people can see it.
+- Every choice is made with the thumb that is already moving.
+- Death is cheap early and dear late, and the screen always says which.
+- The same rules and the same body for people and bots. Harder bots have better hands, nothing else.
+- Yellow is yours, pink is danger, blue is your crew.
 
 ## Accessibility and inclusion
 
-Keep the left-handed, adjustable controls and the upright view. Respect the setting for reduced motion. Show direction and impact through shape and movement so that a player can follow the fight without relying on sound or color alone.
+Keep the left-handed, adjustable controls and the upright view. Respect the setting for reduced motion. Crews have a shape as well as a colour. Show direction and impact through shape and movement, so that nobody depends on sound or colour alone. Text in a match stays at 11 points or more on the glass.

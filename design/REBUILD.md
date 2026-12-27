@@ -40,7 +40,7 @@ For: everyone reads "up is safe" at once, without a map or a circle. The mountai
 | Attack | Answer |
 | --- | --- |
 | Racing to the top and sitting there wins | The top is bare: guns and crates lie low, near the melt. Bots that climb early are measured against bots that fight. |
-| Dying in the first 20 seconds is no fun | Everyone carries one spare body until the spares run out half way. After that a new match is one tap away. |
+| Dying in the first 20 seconds is no fun | Bodies are free for the first minute. After that you have one, or a spare you earned. |
 | Falling in is an instant, unfair end | The melt burns a third of your health and throws you back out. The second dip is the one that kills. |
 | Every match climbs the same mountain | The heap is built from a seed, new every match. A daily heap is the same for everybody. |
 
@@ -48,13 +48,15 @@ For: everyone reads "up is safe" at once, without a map or a circle. The mountai
 
 ## Verdict: the heap, and you wear what you beat
 
-Twelve robots, one mountain, about two and a half minutes, last one standing.
+Ten robots, one tower, about two minutes, last one standing. The mountain became a tower of storeys while building it: floors read better from the side than slopes, and each storey can have its own colour and character.
 
-**The one idea that is ours: beat a robot and two of its parts pop out, one on each side of you. Step left or step right.** You bolt it on in the middle of the fight, with the thumb you already move with. No menu, no pause. It is visible on your body and it stacks: twin barrels, saws that circle you, a tin bird that shoots, springs that stamp. By the last roof everybody is a contraption, and you built yours.
+**The one idea that is ours: beat a robot and two of its parts pop out, one on each side of you. Step left or step right.** You bolt it on in the middle of the fight, with the thumb you already move with. No menu, no pause. It is visible on your body and it stacks: twin barrels, saws that circle you, a tin bird that shoots, springs that stamp. Stack one high enough and it changes into something with a name. By the last roof everybody is a contraption, and you built yours.
 
 **What Bullet League's building becomes:** one button. On the ground it slams a plate in front of you. In the air it puts one under your feet. Two plates, they come back.
 
-**Why start another match:** another heap, another build, a part you have not found yet (twenty of them, kept in a book), a heat that climbs when you win, today's heap to beat, and twenty seconds after losing you are fighting again.
+**What keeps the first minute honest:** a crown that moves to whoever beats its owner, and a spare body for beating four.
+
+**Why start another match:** another tower, another build, a stack you have not found yet, rivals that get better when you win, three badges for each robot, today's odd rule, and twenty seconds after losing you are fighting again.
 
 **What we do not do:** no stat upgrades between matches, no homing shots, no slow or poison, no pretend humans. Bots are called bots.
 
