@@ -14,7 +14,8 @@ const MINE = '#ffe45c', MATE = '#7ff0ff', FOE = '#ff4f7b'
 export function createScene(view, { calm = false } = {}) {
   const g = view.getContext('2d', { alpha: false }), robots = createRobots()
   const skyStrip = back.sky(), sunDisc = back.sun(), far = back.skyline(3, '#6a4386', 1500, 420), mid = back.skyline(11, '#43306e', 1700, 460, 1.3)
-  const walls = ['#343b69', '#3a3a6b', '#33406a', '#3d3a62'].map((c, i) => back.wall(i * 77 + 9, c))
+  // Rust below, steel in the middle, night at the top: the colour behind you says how high you are
+  const walls = ['#4b3a55', '#4a3f63', '#3a4470', '#354a72', '#373f73', '#3d3a72', '#443a70', '#4a3a6c'].map((c, i) => [0, 1, 2].map((n) => back.wall(i * 5 + n * 2 + 1, c)))
   const things = Object.fromEntries(['crate', 'oil', 'chute'].map((k) => [k, paint(80, 80, THING_ART[k])])), padPic = back.pad()
   const bolts = Object.fromEntries([MINE, MATE, FOE].map((c) => [c, {
     slug: paint(44, 20, (q) => { q.globalAlpha = 0.28; q.beginPath(); q.ellipse(0, 0, 20, 8, 0, 0, 7); q.fillStyle = c; q.fill(); q.globalAlpha = 1; box(q, -14, -4, 28, 8, 4, c, 0); box(q, -4, -2.4, 17, 4.800, 2.4, '#fff', 0) }),
@@ -133,7 +134,7 @@ export function createScene(view, { calm = false } = {}) {
       const a = map.tiers[i], b = map.tiers[i + 1], y = b.y
       if (y > B || a.y < T) continue
       const x0 = Math.max(a.x + 20, b.x + 4), x1 = Math.min(a.x + a.w - 20, b.x + b.w - 4)
-      for (let x = x0, n = i * 3; x < x1; x += 520, n++) if (x < RR && x + 520 > L) { const W = Math.min(520, x1 - x); g.drawImage(walls[n % 4].c, 0, 0, W, 232, x, y, W + 0.5, 232.5) }
+      for (let x = x0, n = i * 3; x < x1; x += 520, n++) if (x < RR && x + 520 > L) { const W = Math.min(520, x1 - x); g.drawImage(walls[i][n % 3].c, 0, 0, W, 232, x, y, W + 0.5, 232.5) }
     }
     for (const l of map.ledges) if (l.y < B && l.y > T - 40 && l.x < RR && l.x + l.w > L) put(g, pic(l, () => back.ledge(l)), l.x, l.y)
     for (const p of map.pads) if (shown(p.x, p.y, 100)) put(g, padPic, p.x + p.w / 2, p.y + 8)

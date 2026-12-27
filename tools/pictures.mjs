@@ -21,7 +21,7 @@ while (want.length && w.phase !== 'over') {
   if (w.tick % 2 === 0) { const a = performance.now(); scene.draw(w, 1, 1 / 30, { aim: true, watch }); ms += performance.now() - a; n++ }
   if (w.phase !== 'play' || w.time < want[0] + next) continue
   if (!arg.strip) { writeFileSync(name(want.shift()), view.toBuffer('image/png')); continue }
-  if (!sheet) { sheet = createCanvas(W, H * Math.ceil(many / 2)); taken = 0 }
+  if (!sheet) { sheet = createCanvas(W, H / 2 * Math.ceil(many / 2)); taken = 0 }
   sheet.getContext('2d').drawImage(view, taken % 2 * W / 2, Math.floor(taken / 2) * H / 2, W / 2, H / 2); taken++; next += gap
   if (taken === many) { writeFileSync(name(want.shift()), sheet.toBuffer('image/png')); sheet = null; next = 0 }
 }

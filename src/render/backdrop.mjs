@@ -28,12 +28,23 @@ export function skyline(seed, color, w = 1500, h = 420, busy = 1) {
 }
 
 // The wall behind a storey: patched sheets, windows, pipes. Dark and quiet, so robots stand out.
+const props = ['window', 'fan', 'lamp', 'window', 'shelf', 'poster', 'window', 'board', 'lamp', 'window', 'shelf']
 export function wall(seed, tone) {
   const r = dice(seed), w = 520, h = 232
   return paint(w, h, (g) => {
     g.fillStyle = tone; g.fillRect(0, 0, w, h)
     for (let x = 0; x < w;) { const k = 60 + Math.floor(r() * 3) * 35, e = Math.min(w, x + k); g.fillStyle = shade(tone, (r() - 0.5) * 0.12); g.fillRect(x, 0, e - x, h); g.fillStyle = 'rgba(10,8,30,.22)'; g.fillRect(x, 0, 2.5, h); for (let y = 22; y < h; y += 52) { g.beginPath(); g.arc(x + 8, y, 1.8, 0, 7); g.arc(e - 8, y, 1.8, 0, 7); g.fill() } x = e }
-    for (let i = 0; i < 2; i++) if (r() < 0.75) { const x = 40 + i * 260 + r() * 90, y = 50 + r() * 24; g.fillStyle = 'rgba(10,8,30,.35)'; g.fillRect(x - 4, y - 4, 84, 62); const k = g.createLinearGradient(0, y, 0, y + 54); k.addColorStop(0, '#6d5aa8'); k.addColorStop(1, '#f0906e'); g.fillStyle = k; g.globalAlpha = 0.5; g.fillRect(x, y, 76, 54); g.globalAlpha = 1; line(g, x + 38, y, x + 38, y + 54, shade(tone, -0.3), 4); line(g, x, y + 27, x + 76, y + 27, shade(tone, -0.3), 4) }
+    // Two things on every sheet: a window, a fan, a shelf of pots, a poster, a lamp or a gauge board
+    const dark = shade(tone, -0.34), pale = shade(tone, 0.2), ink = 'rgba(10,8,30,.35)'
+    for (let i = 0; i < 2; i++) {
+      const x = 34 + i * 258 + r() * 70, y = 48 + r() * 18, kind = props[(seed + i * 3) % props.length]
+      if (kind === 'window') { g.fillStyle = ink; g.fillRect(x - 4, y - 4, 84, 62); const k = g.createLinearGradient(0, y, 0, y + 54); k.addColorStop(0, '#6d5aa8'); k.addColorStop(1, '#f0906e'); g.fillStyle = k; g.globalAlpha = 0.5; g.fillRect(x, y, 76, 54); g.globalAlpha = 1; line(g, x + 38, y, x + 38, y + 54, dark, 4); line(g, x, y + 27, x + 76, y + 27, dark, 4) }
+      if (kind === 'fan') { g.fillStyle = ink; g.beginPath(); g.arc(x + 45, y + 40, 44, 0, 7); g.fill(); g.fillStyle = shade(tone, 0.1); for (let b = 0; b < 5; b++) { const a = b * 1.257 + 0.3; g.beginPath(); g.moveTo(x + 45, y + 40); g.arc(x + 45, y + 40, 37, a, a + 0.62); g.fill() } g.fillStyle = dark; g.beginPath(); g.arc(x + 45, y + 40, 8, 0, 7); g.fill(); g.strokeStyle = dark; g.lineWidth = 5; g.beginPath(); g.arc(x + 45, y + 40, 43, 0, 7); g.stroke() }
+      if (kind === 'shelf') { for (const q of [36, 84]) { g.fillStyle = dark; g.fillRect(x - 6, y + q, 124, 6); let u = x; while (u < x + 104) { const pw = 13 + r() * 13, ph = 14 + r() * 16; g.fillStyle = shade(tone, r() < 0.3 ? 0.24 : 0.12); g.beginPath(); g.roundRect(u, y + q - ph, pw, ph, 4); g.fill(); u += pw + 5 } } }
+      if (kind === 'poster') { g.save(); g.translate(x + 40, y + 46); g.rotate((r() - 0.5) * 0.12); g.fillStyle = shade(tone, 0.26); g.fillRect(-30, -40, 60, 80); g.fillStyle = dark; g.beginPath(); g.arc(0, -10, 18, 0, 7); g.fill(); g.fillStyle = shade(tone, 0.26); g.fillRect(-11, -14, 8, 8); g.fillRect(3, -14, 8, 8); g.fillStyle = dark; g.fillRect(-20, 17, 40, 5); g.fillRect(-14, 26, 28, 5); g.restore() }
+      if (kind === 'lamp') { line(g, x + 45, 0, x + 45, 34, dark, 3); const k = g.createLinearGradient(0, 46, 0, 200); k.addColorStop(0, 'rgba(255,214,140,.3)'); k.addColorStop(1, 'rgba(255,214,140,0)'); g.fillStyle = k; g.beginPath(); g.moveTo(x + 30, 46); g.lineTo(x + 60, 46); g.lineTo(x + 118, 200); g.lineTo(x - 28, 200); g.fill(); g.fillStyle = dark; g.beginPath(); g.moveTo(x + 38, 30); g.lineTo(x + 52, 30); g.lineTo(x + 64, 47); g.lineTo(x + 26, 47); g.fill(); g.fillStyle = '#ffe2a0'; g.fillRect(x + 34, 46, 22, 4) }
+      if (kind === 'board') { g.fillStyle = ink; g.beginPath(); g.roundRect(x, y, 104, 62, 6); g.fill(); for (let q = 0; q < 3; q++) { g.fillStyle = pale; g.beginPath(); g.arc(x + 20 + q * 32, y + 24, 12, 0, 7); g.fill(); const a = -2.4 + r() * 2; line(g, x + 20 + q * 32, y + 24, x + 20 + q * 32 + Math.cos(a) * 9, y + 24 + Math.sin(a) * 9, dark, 2.6) } g.fillStyle = shade(tone, 0.12); g.fillRect(x + 10, y + 46, 84, 7) }
+    }
     if (r() < 0.8) { const y = 18 + r() * 14; line(g, 0, y, w, y, 'rgba(10,8,30,.3)', 11); line(g, 0, y - 1, w, y - 1, shade(tone, 0.14), 6) }
     const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, 'rgba(12,8,34,.42)'); s.addColorStop(0.35, 'rgba(12,8,34,0)'); s.addColorStop(1, 'rgba(12,8,34,.12)'); g.fillStyle = s; g.fillRect(0, 0, w, h)
   }, 0, 0, 1)
