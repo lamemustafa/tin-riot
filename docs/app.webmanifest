@@ -1,11 +1,11 @@
 {
   "name": "Tin Riot",
   "short_name": "Tin Riot",
-  "description": "A quick arena shooter for two thumbs.",
+  "description": "Ten robots, one tower, and the floor is melting.",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#1d5560",
-  "theme_color": "#12212d",
+  "background_color": "#1c1430",
+  "theme_color": "#1c1430",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

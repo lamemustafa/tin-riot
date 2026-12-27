@@ -53,7 +53,7 @@ export function createScene(view, { calm = false } = {}) {
         if (mine) { a.pop = 0.3; if (e.n > 16 && !calm) shake = Math.min(5, shake + e.n / 14) }
       } else if (e.k === 'beat') {
         if (near) {
-          const c = LOOKS[f.look].base; for (let i = 0; i < 12; i++) bit({ kind: 'chunk', x: e.x + R(12), y: e.y + R(14), vx: R(330) + e.px * 0.4, vy: -160 - Math.random() * 360 + e.py * 0.3, g: 1300, life: 0.7 + Math.random() * 0.5, r: 5 + Math.random() * 8, c: i % 3 ? c : i % 2 ? '#dfe4f2' : shade(c, -0.3), spin: R(16) })
+          const c = f.color || LOOKS[f.look].base; for (let i = 0; i < 12; i++) bit({ kind: 'chunk', x: e.x + R(12), y: e.y + R(14), vx: R(330) + e.px * 0.4, vy: -160 - Math.random() * 360 + e.py * 0.3, g: 1300, life: 0.7 + Math.random() * 0.5, r: 5 + Math.random() * 8, c: i % 3 ? c : i % 2 ? '#dfe4f2' : shade(c, -0.3), spin: R(16) })
           smoke(e.x, e.y, 7, 0, 150, 16); bit({ kind: 'flash', x: e.x, y: e.y, r: 58, life: 0.09 }); rings.push({ x: e.x, y: e.y, r: 16, to: 92, age: 0, life: 0.28, c: '#fff3b0', w: 9 })
         }
         const by = fighter(w, e.by); if (by) recall(by).happy = 1.1
@@ -165,7 +165,7 @@ export function createScene(view, { calm = false } = {}) {
       const keep = [f.x, f.y]; f.x = f.sx; f.y = f.sy
       if (w.crews) badge(f)
       if (f.jet) { g.save(); g.translate(f.x, f.y + 22); const k = 0.8 + Math.random() * 0.5; g.fillStyle = '#ff8a2a'; g.beginPath(); g.moveTo(-7, 0); g.lineTo(0, 26 * k); g.lineTo(7, 0); g.fill(); g.fillStyle = '#fff3a0'; g.beginPath(); g.moveTo(-4, 0); g.lineTo(0, 14 * k); g.lineTo(4, 0); g.fill(); g.restore(); if (Math.random() < dt * 34) smoke(f.x, f.y + 36, 1, 0, 40, 7) }
-      if (f.dash > 0) { g.globalAlpha = 0.25; for (const j of [1, 2]) put(g, robots.body[f.look], f.x - f.dx * j * 24, f.y - f.dy * j * 24); g.globalAlpha = 1 }
+      if (f.dash > 0) { g.globalAlpha = 0.25; for (const j of [1, 2]) put(g, robots.dressed(f.look, f.color), f.x - f.dx * j * 24, f.y - f.dy * j * 24); g.globalAlpha = 1 }
       robots.draw(g, f, a, t, {})
       if (f.safe > 0.05) { g.globalAlpha = Math.min(0.8, f.safe * 2) * (0.5 + 0.2 * Math.sin(t * 12)); g.strokeStyle = '#9ff4ff'; g.lineWidth = 3; g.beginPath(); g.arc(f.x, f.y, 39, 0, 7); g.stroke(); g.globalAlpha = 1 }
       f.x = keep[0]; f.y = keep[1]
@@ -234,7 +234,7 @@ export function createScene(view, { calm = false } = {}) {
     for (const m of list) {
       const hx = cam.w / 2 - 34, hy = cam.h / 2 - 40, dx = m.x - cam.x, dy = m.y - cam.y; if (Math.abs(dx) < hx + 24 && Math.abs(dy) < hy + 40) continue
       const k = Math.min(hx / Math.abs(dx || 1), hy / Math.abs(dy || 1)), x = cam.x + dx * k, y = cam.y + dy * k, a = Math.atan2(dy, dx)
-      g.save(); g.translate(x, y); g.globalAlpha = 0.55 + 0.45 * m.k; g.rotate(a); poly(g, [[25, 0], [14, -9], [14, 9]], m.box ? '#ffc93c' : w.crews ? CREWS[m.e.team % 3].color : '#ff6b81', 2.4); g.rotate(-a); disc(g, 0, 0, 16, '#2a2550', 2.4); g.scale(0.5, 0.5); if (m.box) put(g, things.crate); else put(g, robots.body[m.e.look], 0, 6); g.restore()
+      g.save(); g.translate(x, y); g.globalAlpha = 0.55 + 0.45 * m.k; g.rotate(a); poly(g, [[25, 0], [14, -9], [14, 9]], m.box ? '#ffc93c' : w.crews ? CREWS[m.e.team % 3].color : '#ff6b81', 2.4); g.rotate(-a); disc(g, 0, 0, 16, '#2a2550', 2.4); g.scale(0.5, 0.5); if (m.box) put(g, things.crate); else put(g, robots.dressed(m.e.look, m.e.color), 0, 6); g.restore()
     }
     g.globalAlpha = 1
   }

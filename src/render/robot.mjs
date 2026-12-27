@@ -3,7 +3,7 @@ import { GUN_ART, LOOKS, PART_ART, THING_ART, face, flat, paint, put } from './a
 import { SAW } from '../sim/config.mjs'
 
 export function createRobots() {
-  const body = LOOKS.map((l) => paint(80, 74, (g) => l.draw(g, l.base), 40, 44)), white = body.map((s) => flat(s, '#ffffff'))
+  const bodies = new Map(), dressed = (look, color) => { const c = color || LOOKS[look].base, key = look + c; let s = bodies.get(key); if (!s) { s = paint(80, 74, (g) => LOOKS[look].draw(g, c), 40, 44); s.white = flat(s, '#ffffff'); bodies.set(key, s) } return s }
   const faces = LOOKS.map((_, i) => [0, 1, 2, 3, 4].map((mood) => [-1, 0, 1].map((ly) => paint(44, 26, (g) => { const [x, y] = LOOKS[i].face; g.translate(-x, -y); face(g, i, 0.8, ly * 0.8, mood) }))))
   const boots = LOOKS.map((l) => paint(24, 20, (g) => { THING_ART.boot(g); g.fillStyle = l.base; g.fillRect(-3, -3.4, 7, 3) }))
   const spring = paint(24, 24, THING_ART.spring), hand = paint(16, 16, THING_ART.hand)
@@ -34,14 +34,14 @@ export function createRobots() {
     if (n.coil) at(g, parts.coil, 0, 13, 1.25)
     if (n.vent) at(g, parts.vent, back * 8, 18, 0.7)
     // body and face
-    put(g, body[f.look])
+    const skin = dressed(f.look, f.color); put(g, skin)
     if (n.boiler) at(g, parts.boiler, back * 10, 6, 0.6 + 0.1 * n.boiler)
     const c = Math.cos(f.aim), s = Math.sin(f.aim), mood = f.dead > 0 ? 2 : a.wince > 0 ? 2 : a.happy > 0 ? 4 : a.blink > 0 ? 1 : a.cross > 0 || f.wind > 0 ? 3 : 0, [fx, fy] = LOOKS[f.look].face
     at(g, faces[f.look][mood][s < -0.45 ? 0 : s > 0.45 ? 2 : 1], fx * flip + c * 1.6, fy + s * 1.200, 1, 0, flip)
     if (n.ram) at(g, parts.ram, flip * 23, 1, 1.05 + 0.1 * n.ram, 0, flip)
     if (n.fuse) at(g, parts.fuse, flip * 6, -28, 0.72)
     if (n.wire) at(g, parts.wire, back * 4, -31, 0.75 + 0.1 * n.wire)
-    if (a.flash > 0) { g.globalAlpha = Math.min(0.85, a.flash * 9) * (o.fade ?? 1); put(g, white[f.look]); g.globalAlpha = o.fade ?? 1 }
+    if (a.flash > 0) { g.globalAlpha = Math.min(0.85, a.flash * 9) * (o.fade ?? 1); put(g, skin.white); g.globalAlpha = o.fade ?? 1 }
     // gun arm, turned to the aim, kicked back by the last shot
     g.rotate(-lean); g.translate(flip * 5, 3); g.rotate(f.aim); if (flip < 0) g.scale(1, -1)
     const big = 1 + 0.16 * (n.bore || 0), kick = a.kick
@@ -59,5 +59,5 @@ export function createRobots() {
     if (n.saws) for (let i = 0; i < n.saws; i++) { const b = t * SAW.turn + i * Math.PI * 2 / n.saws; at(g, parts.saws, f.x + Math.cos(b) * SAW.reach, f.y + Math.sin(b) * SAW.reach * 0.8, 1, t * 16) }
     if (n.bird) for (let i = 0; i < n.bird; i++) at(g, parts.bird, f.x - flip * (26 + i * 16), f.y - 44 - i * 14 + Math.sin(t * 9 + i) * 3, 0.95 - i * 0.08, 0, flip)
   }
-  return { draw, body, guns, parts, faces }
+  return { draw, dressed, guns, parts, faces }
 }

@@ -8,7 +8,9 @@ export function move(f, input, map, near, dt) {
   const k = kit(f), mx = clamp(input.mx || 0, -1, 1), my = clamp(input.my || 0, -1, 1), up = !!input.up, down = my > 0.62
   if (f.dashes < k.dashes && (f.dashWait -= dt) <= 0) { f.dashes++; f.dashWait = f.dashes < k.dashes ? BODY.dashWait : 0 }
   f.stun = Math.max(0, f.stun - dt)
-  f.early = up && !f.upHeld ? BODY.early : Math.max(0, f.early - dt)
+  // Holding up after a landing hops again after a breath, so a thumb never has to let go and push anew.
+  f.stood = f.ground ? f.stood + dt : 0
+  f.early = up && (!f.upHeld || f.stood > 0.2) ? BODY.early : Math.max(0, f.early - dt)
   f.coyote = f.ground ? BODY.coyote : Math.max(0, f.coyote - dt)
 
   if (input.dash && !f.dashHeld && f.dashes > 0 && f.dash <= 0) {

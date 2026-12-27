@@ -1,18 +1,59 @@
 // What this phone remembers. If storage is blocked the game still plays; it just forgets.
-const KEY = 'tin-riot-1'
-const fresh = () => ({ name: '', look: 0, sound: true, music: true, calm: false, upright: false, buzz: true, minutes: 3, reach: 1, size: 1, lefty: false, dash: null, bomb: null, heat: 1, bestHeat: 1, matches: 0, wins: 0, rivals: {}, taught: false })
+const KEY = 'tin-riot-2'
+const fresh = () => ({ name: '', look: 0, paint: 0, mode: 'riot', sound: true, music: true, calm: false, upright: false, buzz: true, reach: 1, size: 1, lefty: false, dash: null, plate: null, heat: 1, bestHeat: 1, matches: 0, wins: 0, streak: 0, bestStreak: 0, kos: 0, found: [], dares: [], done: 0, daily: null, taught: 0 })
 let data = fresh()
-try { data = { ...data, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch {}
+try {
+  data = { ...data, ...JSON.parse(localStorage.getItem(KEY) || '{}') }
+  if (!localStorage.getItem(KEY)) { // the first version of the game: keep the name and how the hands like it
+    const old = JSON.parse(localStorage.getItem('tin-riot-1') || 'null'); if (old) for (const k of ['name', 'sound', 'music', 'calm', 'upright', 'buzz', 'reach', 'size', 'lefty']) if (typeof old[k] === typeof data[k]) data[k] = old[k]
+  }
+} catch {}
 export const saved = data
 export const save = (more = {}) => { Object.assign(data, more); try { localStorage.setItem(KEY, JSON.stringify(data)) } catch {} }
-export const HEAT = 10, LENGTHS = [2, 3, 5]
-export const minutes = () => LENGTHS.includes(data.minutes) ? data.minutes : 3
-// Writes down a finished match and says what changed.
-export function record(d, { place, of, beat = {}, lost = {} }) {
-  const before = d.heat, won = place === 1
-  d.matches++; if (won) d.wins++
-  d.heat = won ? Math.min(HEAT, d.heat + 1) : place > Math.ceil(of / 2) ? Math.max(1, d.heat - 1) : d.heat
-  d.bestHeat = Math.max(d.bestHeat, d.heat)
-  for (const id of new Set([...Object.keys(beat), ...Object.keys(lost)])) { const r = (d.rivals[id] ||= [0, 0]); r[0] += beat[id] || 0; r[1] += lost[id] || 0 }
-  return { won, heat: d.heat, change: d.heat - before }
+export const HEAT = 10
+// Colours to paint a robot. Each one asks for a number of finished dares.
+export const PAINTS = [{ name: 'Own colour', color: null, at: 0 }, { name: 'Mint', color: '#4fe0b0', at: 2 }, { name: 'Coal', color: '#4a4668', at: 4 }, { name: 'Candy', color: '#ff8ad0', at: 7 }, { name: 'Ice', color: '#a8e4ff', at: 10 }, { name: 'Lime', color: '#b4e63c', at: 14 }, { name: 'Bone', color: '#f3ead2', at: 18 }, { name: 'Gold', color: '#ffc21f', at: 24 }]
+
+// Small things to try. `count(m)` is how far one match got; m comes from the tally.
+export const DARES = {
+  three: { text: 'Beat 3 robots in one match', goal: 3, count: (m) => m.kos },
+  six: { text: 'Beat 6 robots in one match', goal: 6, count: (m) => m.kos },
+  roof: { text: 'Stand on the last roof', goal: 1, count: (m) => m.roof },
+  win: { text: 'Win a match', goal: 1, count: (m) => +m.won },
+  top3: { text: 'Finish in the first three', goal: 1, count: (m) => +(m.place <= 3) },
+  air: { text: 'Beat 2 robots while you fly', goal: 2, count: (m) => m.air },
+  bath: { text: 'Knock a robot into the melt', goal: 1, count: (m) => m.bath },
+  dodge: { text: 'Dash through 5 shots', goal: 5, count: (m) => m.dodges },
+  parts: { text: 'Bolt on 6 parts in one match', goal: 6, count: (m) => m.bolts },
+  twice: { text: 'Beat 2 robots within 6 seconds', goal: 1, count: (m) => m.twice },
+  dry: { text: 'Beat 3 robots and never touch the melt', goal: 1, count: (m) => +(m.kos >= 3 && !m.dips) },
+  block: { text: 'Stop 3 shots with your plates', goal: 3, count: (m) => m.blocks },
+  splitter: { text: 'Beat 2 robots with a Splitter', goal: 2, count: (m) => m.guns.splitter || 0 },
+  needle: { text: 'Beat 2 robots with a Needle', goal: 2, count: (m) => m.guns.needle || 0 },
+  thumper: { text: 'Beat 2 robots with a Thumper', goal: 2, count: (m) => m.guns.thumper || 0 },
+  ripper: { text: 'Beat 2 robots with a Ripper', goal: 2, count: (m) => m.guns.ripper || 0 },
+  stitcher: { text: 'Beat 2 robots with a Stitcher', goal: 2, count: (m) => m.guns.stitcher || 0 },
+  drumroll: { text: 'Beat 2 robots with a Drumroll', goal: 2, count: (m) => m.guns.drumroll || 0 },
+  touch: { text: 'Beat a robot without firing: saws, ram, springs or vent', goal: 1, count: (m) => (m.guns.saws || 0) + (m.guns.ram || 0) + (m.guns.stamp || 0) + (m.guns.vent || 0) + (m.guns.fuse || 0) },
+  payback: { text: 'Beat the robot that beat you', goal: 1, count: (m) => m.payback },
 }
+const EASY = ['three', 'parts', 'top3', 'roof']
+export function deal(d, dice = Math.random) {
+  d.dares = (Array.isArray(d.dares) ? d.dares : []).filter((k) => DARES[k])
+  while (d.dares.length < 3) { const pool = (d.done < 3 ? EASY : Object.keys(DARES)).filter((k) => !d.dares.includes(k)); d.dares.push(pool[Math.floor(dice() * pool.length)]) }
+  return d.dares
+}
+// Writes down a finished match and says what changed.
+export function record(d, m, { daily = null } = {}) {
+  const was = d.heat, before = d.done, news = m.found.filter((p) => !d.found.includes(p))
+  d.matches++; d.kos += m.kos; d.found.push(...news)
+  if (m.won) { d.wins++; d.streak++; d.bestStreak = Math.max(d.bestStreak, d.streak) } else d.streak = 0
+  if (!daily) { d.heat = m.won ? Math.min(HEAT, d.heat + 1) : m.place > Math.ceil(m.of * 0.7) ? Math.max(1, d.heat - 1) : d.heat; d.bestHeat = Math.max(d.bestHeat, d.heat) }
+  else if (d.daily?.day !== daily || m.place < d.daily.place || m.place === d.daily.place && m.kos > d.daily.kos) d.daily = { day: daily, place: m.place, kos: m.kos, tries: (d.daily?.day === daily ? d.daily.tries : 0) + 1 }
+  else d.daily.tries++
+  const dares = deal(d).map((k) => { const n = Math.min(DARES[k].goal, DARES[k].count(m)); return { id: k, text: DARES[k].text, n, goal: DARES[k].goal, ok: n >= DARES[k].goal } })
+  d.done += dares.filter((x) => x.ok).length; d.dares = d.dares.filter((k) => !dares.find((x) => x.id === k)?.ok); deal(d)
+  return { change: d.heat - was, news, dares, paint: PAINTS.find((p) => p.at > before && p.at <= d.done) || null }
+}
+export const today = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+export const daySeed = (day) => [...day].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 1

@@ -5,17 +5,17 @@ import { move } from './move.mjs'
 
 // The whole match as plain data. Nothing here knows about screens, sound, clocks or the network.
 // `players` = [{ id, name, team, bot, look }]. Robots with the same team cannot hurt each other.
-export function createWorld({ seed = 1, map = seed, players, count = RULES.count, first = true }) {
+export function createWorld({ seed = 1, map = seed, players, count = RULES.count, crews = false }) {
   const m = heap(map)
   const world = {
-    map, seed: seed | 0, tick: 0, phase: 'count', clock: count, time: 0, nextId: 1, first,
+    map, seed: seed | 0, tick: 0, phase: 'count', clock: count, time: 0, nextId: 1, crews,
     melt: meltAfter(0), surge: 0, rising: 0, chuteAt: 0, beaten: false,
     fighters: [], shots: [], plates: [], items: [], crates: [], offers: [], events: [],
   }
   const order = m.starts.map((p) => [random(world), p]).sort((a, b) => a[0] - b[0]).map((p) => p[1])
   players.forEach((p, i) => {
     world.fighters.push({
-      id: p.id, name: p.name, team: p.team ?? i, bot: p.bot || null, look: p.look ?? i,
+      id: p.id, name: p.name, team: p.team ?? i, bot: p.bot || null, look: p.look ?? i, color: p.color || null,
       parts: [], kit: '', out: false, place: 0, kos: 0, falls: 0, streak: 0, dealt: 0, taken: 0, fired: 0, landed: 0, dips: 0, dodges: 0, nemesis: null, lastBy: null, lastAt: -999,
       ...body(order[i % order.length]),
     })
@@ -29,7 +29,7 @@ export function createWorld({ seed = 1, map = seed, players, count = RULES.count
 function body([x, y]) {
   return {
     x, y, vx: 0, vy: 0, face: x < 2300 ? 1 : -1, aim: x < 2300 ? 0 : Math.PI, ground: false, jet: false, rising: false, fuel: 1, early: 0, coyote: 0, upHeld: false, on: null,
-    dash: 0, dashes: 1, dashWait: 0, dashHeld: false, dx: 0, dy: 0, rammed: 0, stun: 0, did: 0, fell: 0,
+    dash: 0, dashes: 1, dashWait: 0, dashHeld: false, dx: 0, dy: 0, rammed: 0, stun: 0, stood: 0, did: 0, fell: 0,
     hp: BODY.hp, hurt: 9, dead: 0, safe: BODY.safe, gun: 'tapper', ammo: Infinity, cool: 0, wind: 0, spin: 0, plates: PLATE.max, plateWait: PLATE.wait, plateHeld: false,
     dip: 0, saw: 0, bird: 0, fuseWait: 0, ventWait: 0,
   }
