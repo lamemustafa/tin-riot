@@ -1,10 +1,11 @@
 import { createLocal } from '../game/local.mjs'
 import { packPicture, readThumbs, kindOf, THUMBS } from './wire.mjs'
+const KEEP = new Set(['beat', 'bolt', 'spawn', 'siren', 'last', 'spare', 'crown', 'crowned', 'over', 'duel', 'take', 'surge', 'calm']) // what a long silence must not swallow
 const QUIET = 90 // steps without a word before a bot looks after the friend's robot
 
 // The phone that made the link runs the match for both. `link` = { send(buffer) }
-export function createHost({ players, seed, heat, crews, friend = 'b', n = 0 }, link) {
-  const local = createLocal({ players, seed, heat, crews, me: 'a' }), { world, far } = local
+export function createHost({ players, seed, heat, crews, twist, friend = 'b', n = 0 }, link) {
+  const local = createLocal({ players, seed, heat, crews, twist, me: 'a' }), { world, far } = local
   let queue = [], got = 0, done = 0, held = {}, silent = 0, deep = 0, minded = false, seen = 0, batches = [], gone = false
   function thumbs() {
     if (queue.length) {
@@ -32,7 +33,7 @@ export function createHost({ players, seed, heat, crews, friend = 'b', n = 0 }, 
     tick(input) {
       thumbs()
       const events = local.tick(input)
-      if (events.length && !gone) { batches.push([world.tick, events]); if (batches.length > 240) batches.shift() }
+      if (events.length && !gone) { batches.push([world.tick, events]); if (batches.length > 240) { const i = batches.findIndex((b) => !(b[1] = b[1].filter((e) => KEEP.has(e.k))).length); batches.splice(Math.max(0, i), 1) } }
       if (!gone && world.tick % 2 === 0) this.show()
       return events
     },

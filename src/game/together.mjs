@@ -4,7 +4,7 @@ import { createGuest } from '../net/guest.mjs'
 import { VERSION } from '../net/wire.mjs'
 import { CREW, SEATS, lineup } from './lineup.mjs'
 import { LOOKS } from '../render/art.mjs'
-import { RULES } from '../sim/config.mjs'
+import { RULES, TWISTS, TWIST_IDS } from '../sim/config.mjs'
 import { RIVALS } from '../sim/bots.mjs'
 const PATIENCE = 20000
 const ADVICE = 'Still looking. Being on the same Wi-Fi, or one phone using the other as a hotspot, helps most.'
@@ -16,12 +16,14 @@ export function checkStart(m) {
   const crews = m.crews === true, many = crews ? CREW * 3 : RULES.robots
   if (!Array.isArray(m.players) || m.players.length !== many || !Number.isInteger(m.seed)) return null
   const players = m.players.map((p, i) => ({ id: SEATS[i], name: name(p?.name, 'Robot'), look: look(p?.look), color: color(p?.color), bot: Object.hasOwn(RIVALS, p?.bot) ? p.bot : null, team: Number.isInteger(p?.team) && p.team >= 0 && p.team < many ? p.team : i }))
-  return { seed: m.seed, crews, players, n: (m.n | 0) & 255 }
+  return { seed: m.seed, crews, players, twist: Object.hasOwn(TWISTS, m.twist) ? m.twist : null, n: (m.n | 0) & 255 }
 }
 
+// A page inside another page may not even look at its storage.
+function shelf() { try { return globalThis.sessionStorage } catch { return null } }
 // Playing with a friend: the room screen, starting, starting again, and what happens when a phone drops out.
 // ui: { room(view), begin(session), end(), note(big, small), screen(), refresh() }, me() -> { name, look, heat }
-export function createTogether(ui, me, { make = createRoom, store = globalThis.sessionStorage } = {}) {
+export function createTogether(ui, me, { make = createRoom, store = shelf() } = {}) {
   let room = null, code = '', host = false, sides = 'crews', peer = null, friend = null, say = '', stuck = false, timer = 0, session = null, live = null, asked = false, wanted = false, born = 0, quiet = false
   const remember = (k, v) => { try { return v === undefined ? store.getItem(k) : store.setItem(k, v) } catch { return null } }
   let who = remember('riot-who'); if (!who) { who = Math.random().toString(36).slice(2, 12); remember('riot-who', who) }
@@ -93,7 +95,7 @@ export function createTogether(ui, me, { make = createRoom, store = globalThis.s
   function start() {
     if (!host || !friend || !room) return
     session?.stop(); asked = wanted = false; const seed = (Math.random() * 1e9) | 0, crews = sides === 'crews', players = lineup(pair(), { crews })
-    live = { seed, crews, players, n: ((live?.n ?? 0) + 1) & 255 }; room.tell({ t: 'start', ...live }, peer)
+    live = { seed, crews, players, twist: Math.random() < 0.34 ? TWIST_IDS[Math.floor(Math.random() * TWIST_IDS.length)] : null, n: ((live?.n ?? 0) + 1) & 255 }; room.tell({ t: 'start', ...live }, peer)
     session = createHost({ ...live, heat: me().heat }, { send }); ui.begin(shape(session))
   }
   function again() {

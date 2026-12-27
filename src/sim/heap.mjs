@@ -1,4 +1,4 @@
-import { BODY, CAN, RULES } from './config.mjs'
+import { BODY, CAN, RHYTHMS, RULES } from './config.mjs'
 import { random, sweepBox } from './math.mjs'
 // The mountain. Built from a seed, so every match has its own and two phones can build the same one.
 // Solids stop robots and shots. Ledges are grates: robots come up through them and shots pass.
@@ -15,6 +15,9 @@ export function buildHeap(seed) {
   const solid = (x, y, w, h, look) => { const b = { x, y, w, h, look, n: Math.floor(random(s) * 1e6) }; solids.push(b); return b }
   const ledge = (x, y, w, look = 'grate') => ledges.push({ x, y, w, h: 12, look })
 
+  // The roof is one of four, and a storey can have a character: a hall without cover, a maze of posts, a room full of springs.
+  const roof = Math.floor(random(s) * 4), moods = Array.from({ length: RULES.tiers }, (_, t) => t > 0 && t < 8 && chance(0.55) ? pick(['hall', 'maze', 'springs', 'attic']) : '')
+
   // 1. Floors: runs of slab broken by grates and holes, so there is always a way up close by.
   for (let t = 0; t < RULES.tiers; t++) {
     const n = WIDE[t], lean = t === 0 || t === RULES.tiers - 1 ? 0 : (random(s) - 0.5) * 90, x0 = W / 2 - n * CELL / 2 + lean, y = floorY(t), kind = Array(n).fill('S')
@@ -25,7 +28,7 @@ export function buildHeap(seed) {
         for (let i = 0; i < len && c < n - 1; i++) kind[c++] = open
         c += 2 + Math.floor(random(s) * 2.4)
       }
-    } else if (t === RULES.tiers - 1) { kind[1] = 'G'; kind[n - 2] = 'G' }
+    } else if (t === RULES.tiers - 1) { kind[1] = 'G'; kind[n - 2] = 'G'; if (roof === 1) kind[3] = kind[4] = 'O' }
     for (let c = 0; c < n;) { let e = c; while (e < n && kind[e] === kind[c]) e++; if (kind[c] === 'S') solid(x0 + c * CELL, y, (e - c) * CELL, SLAB, 'slab'); if (kind[c] === 'G') ledge(x0 + c * CELL, y, (e - c) * CELL); c = e }
     tiers.push({ x: x0, w: n * CELL, y, n, kind })
   }
@@ -38,31 +41,33 @@ export function buildHeap(seed) {
     for (let c = 0; c < n; c++) {
       const mid = x0 + (c + 0.5) * CELL
       if (kind[c] !== 'S') { busy[c] = true; continue }
-      if (opening(mid) && !busy[c]) { busy[c] = true; if (t < 7 && chance(0.34)) pads.push({ x: mid - 42, y: y - 8, w: 84, lift: 1090, tier: t }) }
+      if (opening(mid) && !busy[c]) { busy[c] = true; if (t < 7 && opening(mid - 24) && opening(mid + 24) && chance(moods[t] === 'springs' ? 0.85 : 0.34)) pads.push({ x: mid - 42, y: y - 8, w: 84, lift: 1090, tier: t }) }
     }
     if (top) { // the last roof: two low crates and a crow's nest
       const mid = W / 2
-      solid(mid - 205, y - 58, 62, 58, 'crate'); solid(mid + 143, y - 58, 62, 58, 'crate')
-      ledge(mid - 105, y - 122, 210, 'shelf'); ledge(mid - 48, y - 246, 96, 'shelf')
+      if (roof === 0) { solid(mid - 205, y - 58, 62, 58, 'crate'); solid(mid + 143, y - 58, 62, 58, 'crate'); ledge(mid - 105, y - 122, 210, 'shelf'); ledge(mid - 48, y - 246, 96, 'shelf') } // a crow's nest
+      if (roof === 1) { ledge(mid - 66, y - 132, 132, 'grate'); solid(mid - 250, y - 64, 90, 64, 'container'); solid(mid + 160, y - 64, 90, 64, 'container') } // a hole in the middle
+      if (roof === 2) { solid(mid - 12, y - 112, 24, 112, 'post'); ledge(mid - 330, y - 124, 150, 'shelf'); ledge(mid + 180, y - 124, 150, 'shelf'); ledge(mid - 75, y - 226, 150, 'grate') } // a wall between two balconies
+      if (roof === 3) { solid(mid - 100, y - 70, 200, 70, 'container'); pads.push({ x: mid - 262, y: y - 8, w: 84, lift: 900, tier: t }, { x: mid + 178, y: y - 8, w: 84, lift: 900, tier: t }); ledge(mid - 60, y - 210, 120, 'shelf') } // two springs and a stage
       continue
     }
     for (let c = 0; c < n; c++) {
       if (busy[c]) continue
-      const x = x0 + c * CELL, two = c + 1 < n && !busy[c + 1], out = outside(x + 65), roll = random(s)
+      const x = x0 + c * CELL, two = c + 1 < n && !busy[c + 1], out = outside(x + 65), mood = moods[t], roll = mood === 'hall' ? 0.2 + random(s) * 1.6 : mood === 'maze' ? 0.2 + random(s) * 0.36 : random(s)
       if (two && roll < 0.2) { const w = 176 + random(s) * 40, h = pick([64, 74]); solid(x + (260 - w) / 2, y - h, w, h, 'container'); busy[c] = busy[c + 1] = true }
       else if (roll < 0.42) { const w = 62 + random(s) * 26, h = pick([52, 60, 98]); solid(x + (CELL - w) / 2, y - h, w, h, h > 90 ? 'boiler' : 'crate'); busy[c] = true; if (h < 90 && chance(0.3)) solid(x + (CELL - 48) / 2, y - h - 44, 48, 44, 'crate') }
       else if (roll < 0.5 && !out) { solid(x + 52, y - 106, 24, 106, 'post'); busy[c] = true }
     }
     // Shelves half way up a storey. Never over a tall thing, where nobody would fit.
     for (let c = 0; c < n - 1; c++) {
-      if (!chance(0.24)) continue
+      if (!chance(moods[t] === 'attic' ? 0.6 : moods[t] === 'hall' ? 0.4 : 0.24)) continue
       const len = 1 + Math.floor(random(s) * 2.2), x = x0 + c * CELL + 12, w = Math.min(len, n - c) * CELL - 24, h = 118
       if (solids.some((b) => b.look !== 'slab' && b.x < x + w + 30 && b.x + b.w > x - 30 && b.y < y - h + 62 && b.y + b.h > y - h - 60)) continue
       ledge(x, y - h, w, 'shelf'); c += len + 1
     }
   }
 
-  const map = { id: seed | 0, w: W, left: 0, right: W, top: floorY(RULES.tiers) - 500, solids, ledges, pads, tiers }
+  const map = { id: seed | 0, w: W, left: 0, right: W, top: floorY(RULES.tiers) - 500, solids, ledges, pads, tiers, moods, roof, surges: RHYTHMS[Math.floor(random(s) * RHYTHMS.length)] }
   index(map)
   map.nav = roads(map)
   // 3. Where things lie. The good stuff is low, where the melt comes first.

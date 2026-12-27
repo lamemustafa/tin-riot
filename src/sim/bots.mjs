@@ -4,18 +4,18 @@ import { clamp, random, turn } from './math.mjs'
 import { foes, lead, room, up, wants } from './world.mjs'
 
 // Ten rivals. They differ in what they want, so each one can be learned and punished.
-// range: how close they like it. brave: how long they stay when hurt. climb: how early they leave a storey.
+// near: how close they like to be. charge: dashes into you. still: stands to shoot. magpie: loot before fights. high, low: where on the tower. brave: how long they stay when hurt. climb: how early they leave a storey.
 export const RIVALS = {
-  bruno: { name: 'Bruno', line: 'Runs straight at you', range: 0.35, brave: 0.95, greed: 0.3, climb: 0.3, hop: 0.5, likes: ['splitter', 'drumroll'] },
-  wink: { name: 'Wink', line: 'Waits, then one shot', range: 1.0, brave: 0.35, greed: 0.5, climb: 0.7, hop: 0.2, likes: ['needle', 'thumper'] },
-  fidget: { name: 'Fidget', line: 'Cannot stand still', range: 0.55, brave: 0.6, greed: 0.5, climb: 0.5, hop: 1, likes: ['stitcher', 'ripper'] },
-  oona: { name: 'Oona', line: 'Collects everything', range: 0.7, brave: 0.4, greed: 1, climb: 0.3, hop: 0.4, likes: ['ripper', 'stitcher'] },
-  klaus: { name: 'Klaus', line: 'Climbs first, asks later', range: 0.8, brave: 0.6, greed: 0.4, climb: 1, hop: 0.4, likes: ['thumper', 'needle'] },
-  sizzle: { name: 'Sizzle', line: 'Loves the edge of the melt', range: 0.5, brave: 0.8, greed: 0.8, climb: 0, hop: 0.6, likes: ['splitter', 'thumper'] },
-  dottie: { name: 'Dottie', line: 'Holds a grudge', range: 0.6, brave: 0.75, greed: 0.3, climb: 0.5, hop: 0.5, likes: ['stitcher', 'needle'], grudge: true },
-  moss: { name: 'Moss', line: 'Hides behind plates', range: 0.75, brave: 0.45, greed: 0.5, climb: 0.6, hop: 0.2, likes: ['drumroll', 'thumper'], walls: true },
-  pogo: { name: 'Pogo', line: 'Never on the ground', range: 0.5, brave: 0.7, greed: 0.4, climb: 0.6, hop: 1.5, likes: ['ripper', 'splitter'] },
-  gus: { name: 'Gus', line: 'Hunts the hurt', range: 0.6, brave: 0.65, greed: 0.4, climb: 0.4, hop: 0.5, likes: ['drumroll', 'stitcher'], vulture: true },
+  bruno: { name: 'Bruno', line: 'Runs straight at you', near: 80, brave: 0.95, greed: 0.3, climb: 0.3, hop: 0.5, likes: ['splitter', 'drumroll'], charge: true },
+  wink: { name: 'Wink', line: 'Waits, then one shot', near: 640, brave: 0.35, greed: 0.5, climb: 0.7, hop: 0.2, likes: ['needle', 'thumper'], still: true },
+  fidget: { name: 'Fidget', line: 'Cannot stand still', near: 230, brave: 0.6, greed: 0.5, climb: 0.5, hop: 1, likes: ['stitcher', 'ripper'] },
+  oona: { name: 'Oona', line: 'Collects everything', near: 380, brave: 0.4, greed: 1, climb: 0.3, hop: 0.4, likes: ['ripper', 'stitcher'], magpie: true },
+  klaus: { name: 'Klaus', line: 'Climbs first, asks later', near: 430, brave: 0.6, greed: 0.4, climb: 1, hop: 0.4, likes: ['thumper', 'needle'], high: 2 },
+  sizzle: { name: 'Sizzle', line: 'Loves the edge of the melt', near: 200, brave: 0.8, greed: 0.8, climb: 0, hop: 0.6, likes: ['splitter', 'thumper'], low: true },
+  dottie: { name: 'Dottie', line: 'Holds a grudge', near: 300, brave: 0.75, greed: 0.3, climb: 0.5, hop: 0.5, likes: ['stitcher', 'needle'], grudge: true },
+  moss: { name: 'Moss', line: 'Hides behind plates', near: 400, brave: 0.45, greed: 0.5, climb: 0.6, hop: 0.2, likes: ['drumroll', 'thumper'], walls: true },
+  pogo: { name: 'Pogo', line: 'Never on the ground', near: 240, brave: 0.7, greed: 0.4, climb: 0.6, hop: 1.5, likes: ['ripper', 'splitter'] },
+  gus: { name: 'Gus', line: 'Hunts the hurt', near: 330, brave: 0.65, greed: 0.4, climb: 0.4, hop: 0.5, likes: ['drumroll', 'stitcher'], vulture: true },
 }
 export const RIVAL_IDS = Object.keys(RIVALS)
 
@@ -55,7 +55,7 @@ export function think(world, minds, dt) {
 // The height that will be under melt soon, seen from now.
 function doom(world, ahead) {
   let n = world.surge
-  while (n < RULES.surges.length && RULES.surges[n] + RULES.siren - ahead < world.time) n++
+  while (n < world.surges.length && world.surges[n] + RULES.siren - ahead < world.time) n++
   return n
 }
 
@@ -69,11 +69,11 @@ function decide(world, f, m, hunted, dt) {
   if (sees) { m.seen += dt; m.lost = 0 } else { m.lost += dt; if (m.lost > 0.35) m.seen = 0 }
 
   // ---- feet ----
-  const want = clamp(k.reach * (0.3 + 0.42 * who.range), 130, 560), fight = sees && d < want * 1.25 && !m.urgent && !m.errand
-  if (m.sideFor <= 0) { m.sideFor = 0.35 + random(m) * 0.8; m.side = random(m) < 0.5 ? -1 : 1; if (foe && d < want * 0.6) m.side = Math.sign(f.x - foe.x) || m.side; if (foe && d > want) m.side = Math.sign(foe.x - f.x) || m.side }
+  const want = clamp(who.near, 80, Math.max(140, k.reach * 0.82)), fight = sees && d < Math.max(190, want * 1.25) && !m.urgent && !m.errand
+  if (m.sideFor <= 0) { m.sideFor = 0.35 + random(m) * 0.8; m.side = random(m) < 0.5 ? -1 : 1; if (foe && d < want * 0.7) m.side = Math.sign(f.x - foe.x) || m.side; if (foe && d > want) m.side = Math.sign(foe.x - f.x) || m.side }
   let tx = f.x, ty = f.y
   if (fight) {
-    tx = f.x + m.side * 130
+    tx = f.x + m.side * (who.still && f.hurt > 1.2 && d > 240 ? 8 : 130)
     if (m.hopFor <= 0) { m.hop = random(m) < who.hop * 0.45 ? 0.16 + random(m) * 0.4 : 0; m.hopFor = 0.5 + random(m) * 0.9 }
     if (m.hop > 0) { m.hop -= dt; o.up = true }
     // Do not walk off into the melt while watching somebody.
@@ -126,6 +126,7 @@ function decide(world, f, m, hunted, dt) {
   if (f.dashes > 0 && m.dashFor <= 0) {
     const threat = world.shots.some((s) => s.team !== f.team && Math.abs(s.x - f.x) < 190 && Math.abs(s.y - f.y) < 110 && s.vx * (f.x - s.x) + s.vy * (f.y - s.y) > 0) || world.fighters.some((e) => e.wind > 0.02 && e.wind < 0.16 && foes(e, f) && up(e) && Math.abs(turn(e.aim, Math.atan2(f.y - e.y, f.x - e.x))) < 0.12)
     if (threat && random(m) < lv.dodge * dt * 7) { o.dash = true; o.mx = m.side; o.my = 0 }
+    else if (sees && who.charge && d < 330 && d > 90 && f.dashes > 0 && random(m) < dt * 1.6 && !edge(map, world, f, Math.sign(foe.x - f.x), 240)) { o.dash = true; o.mx = (foe.x - f.x) / d; o.my = (foe.y - f.y) / d }
     else if (sees && k.n.ram && d < 260 && random(m) < dt * 2.5) { o.dash = true; o.mx = (foe.x - f.x) / d; o.my = (foe.y - f.y) / d }
     else if (m.urgent && f.ground && m.way?.length > 2 && Math.abs(m.way[0].x - f.x) > 90 && random(m) < dt) { o.dash = true; o.mx = Math.sign(gx); o.my = 0 }
     if (o.dash) { m.dashFor = 0.6; if (f.ground && edge(map, world, f, o.mx, 230)) o.dash = false }
@@ -155,6 +156,8 @@ function plan(world, f, m, map, k, hunted) {
     if ((Math.abs(e.x - f.x) > 620 || Math.abs(e.y - f.y) > 300) && !(f.lastBy === e.id && world.tick - f.lastAt < 120)) continue
     const seen = clear(map, f.x, f.y - 6, e.x, e.y - 4), crowd = (hunted.get(e.id) || 0) - (m.target === e.id ? 1 : 0)
     let s = -d + (seen ? 420 : 0) + (m.target === e.id ? 170 : 0) - Math.max(0, crowd - 1) * 330 + (e.safe > 0.4 ? -500 : 0)
+    if (world.crown === e.id) s += 190
+    if (who.high && e.y > f.y + 60) s += 160
     if (who.vulture) s += (1 - e.hp / 100) * 320
     if (who.grudge && f.nemesis === e.id) s += 420
     if (f.lastBy === e.id && world.tick - f.lastAt < 90) s += 300
@@ -196,22 +199,24 @@ function plan(world, f, m, map, k, hunted) {
   for (const c of world.crates) { const d = Math.hypot(c.x - f.x, (c.y - f.y) * 1.7); if (d > 900 || c.y > floor - 10) continue; const v = 760 * (0.6 + who.greed * 0.6) - d; if (v > worth) { worth = v; thing = c } }
   const d = best ? Math.hypot(best.x - f.x, best.y - f.y) : 1e9, fighting = best && d < 520 && clear(map, f.x, f.y - 6, best.x, best.y - 4)
   if (thing && Math.abs(thing.x - f.x) < 30 && Math.abs(thing.y - f.y) < 40) thing = null
-  if (thing && (!fighting || weak || worth > 620)) { m.errand = worth > 700 || weak; if (go(thing.x, thing.y)) return }
+  if (thing && (!fighting || weak || worth > (who.magpie ? 150 : 620))) { m.errand = worth > 700 || weak; if (go(thing.x, thing.y)) return }
   if (weak && fighting) { // back off, away and up
     let to = null, far = -1e9
     for (const n of nodes) { const a = Math.abs(n.x - f.x) + Math.abs(n.y - f.y); if (a > 520 || n.y + BODY.h > floor) continue; const s = Math.hypot(n.x - best.x, n.y - best.y) - a * 0.4 - (clear(map, n.x, n.y, best.x, best.y) ? 260 : 0); if (s > far) { far = s; to = n } }
     if (to && go(to.x, to.y)) return
   }
+  // Klaus keeps to the heights and Sizzle to the edge of the melt, whoever is about.
+  if ((who.high || who.low) && !fighting && !final) { const tier = Math.round((-BODY.h - f.y) / RULES.tier), home = Math.min(RULES.tiers - 2, doom(world, who.low ? 2.5 : ahead) + (who.low ? 0 : 2)); if (tier !== home && random(m) < 0.75) { const t = map.tiers[home]; if (go(clamp(f.x, t.x + 80, t.x + t.w - 80), t.y - BODY.h)) return } }
   if (best) { if (go(best.x, best.y)) return }
   // Nobody near: drift up and in, where everyone ends up.
-  const t = map.tiers[Math.min(RULES.tiers - 1, doom(world, ahead) + 1)]; go(t.x + t.w * (0.25 + random(m) * 0.5), t.y - BODY.h)
+  const t = map.tiers[Math.min(RULES.tiers - 1, doom(world, ahead) + (who.low ? 0 : who.high || 1))]; go(t.x + t.w * (0.25 + random(m) * 0.5), t.y - BODY.h)
 }
 // Which part suits this rival and this gun.
 function value(p, f, who) {
   const have = f.parts.filter((q) => q === p).length
   let v = PARTS[p].side === 'gun' ? 5 : 4
   if (p === 'twin' || p === 'crank' || p === 'bore' || p === 'boiler') v += 3
-  if (p === 'saws' || p === 'ram') v += who.range < 0.55 ? 4 : -1
+  if (p === 'saws' || p === 'ram') v += who.near < 240 ? 4 : -1
   if (p === 'siphon' || p === 'bird') v += 2
-  return v + have * 1.5
+  return v + have * 2.5 + (have && have + 1 >= PARTS[p].max ? 3 : 0)
 }

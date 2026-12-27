@@ -36,7 +36,7 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
     if (s.id !== null) return
     s.id = e.pointerId; s.x = x; s.y = y; s.dx = s.dy = 0
     // Close to an edge the thumb runs out of glass, so there a short push counts as a long one.
-    s.gain = [x, w - x, y, h - y].map((room) => clamp(REACH * 1.1 / Math.max(14, room - 6), 1, 3))
+    s.gain = [x, w - x, y, h - y].map((room) => clamp(REACH * 1.1 / Math.max(14, room - 6), 1, 3)); if (s === move) s.gain[3] = 1
     const now = e.timeStamp // when the thumb landed, not when a busy phone got round to it
     if (s === move) { if (now - left < 240) wish = 0.13; left = 0 } // two quick taps with the running thumb dash
     s.t = now; s.far = 0; place(s)
@@ -47,7 +47,7 @@ export function createInput(root, { nearest = () => null, onKey = () => {}, own 
     if (drag?.id === e.pointerId) { const w = root.clientWidth, h = root.clientHeight, s = drag.b.offsetWidth; own[drag.n] = [Math.round(clamp(drag.from[0] + (own.lefty ? x - drag.x : drag.x - x), 4, w - s - 8)), Math.round(clamp(drag.from[1] + drag.y - y, 4, h - s - 8))]; return layout() }
     if (e.pointerType === 'mouse') { mouse.x = x; mouse.y = y; if (on) mouse.on = true; return }
     for (const s of [move, aim]) if (s.id === e.pointerId) {
-      const reach = () => { s.dx = x - s.x; s.dy = y - s.y; s.dx *= s.gain[s.dx < 0 ? 0 : 1]; s.dy *= s.gain[s.dy < 0 ? 2 : 3] }; reach()
+      const reach = () => { const dx = x - s.x, dy = y - s.y, l = Math.hypot(dx, dy) || 1, k = 1 / ((dx / l) ** 2 / s.gain[dx < 0 ? 0 : 1] + (dy / l) ** 2 / s.gain[dy < 0 ? 2 : 3]); s.dx = dx * k; s.dy = dy * k }; reach() // longer, never bent
       const n = Math.hypot(s.dx, s.dy), most = REACH * (s === move ? 1.15 : 1.35); s.far = Math.max(s.far, n)
       if (n > most) { const k = (n - most) / n; s.x += (x - s.x) * k; s.y += (y - s.y) * k; reach() } // the ring trails the thumb, so turning back answers at once
       place(s)

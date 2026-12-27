@@ -76,6 +76,8 @@ export const VOICES = {
   go: () => { const a = [392, 587, 784].map((h) => saw(h)), f = filter(), k = slide(180, 44, .04); return make(.9, (t) => f(a.reduce((s, o) => s + o(), 0) * .4, 700 + 5000 * fall(t, .18), 1.2).low * fall(t, .26) + k(t) * fall(t, .12) * 1.3, { drive: 1.9, peak: .82, echo: [.117, .25] }) },
   siren: () => { const s = saw(1), u = saw(1), f = filter(); return make(2.3, (t) => { const k = abs(((t / .575) % 2) - 1), hz = 294 * (1.5 - .5 * k); return f((s(hz) + u(hz * 1.008)) * .5, 900 + 900 * (1 - k), 1.5).low * rise(t, .05) * fall(t - 1.7, .16) }, { drive: 1.7, peak: .62, echo: [.21, .3] }) },
   last: () => { const g = tin(98, [1, 2.02, 2.98, 4.1], .8), k = slide(120, 32, .08); return make(1.9, (t) => g(t) + k(t) * fall(t, .2), { drive: 1.9, peak: .85, echo: [.24, .35] }) },
+  crown: () => tune([[0, 659], [.08, 880], [.16, 1319]], .7),
+  surge: () => { const f = filter(), n = dice(21); return make(2.4, (t) => f(n(), 130 + 260 * Math.min(1, t / 1.6), 1.2).low * Math.sin(Math.min(1, t / 2.4) * Math.PI), { peak: .6 }) },
   spare: () => tune([[0, 784], [.09, 988], [.18, 1319], [.3, 1568]], 1),
   won: () => tune([[0, 523], [.12, 659], [.24, 784], [.4, 1047], [.4, 784], [.4, 659], [.62, 1175], [.8, 1047]], 2.4),
   lost: () => tune([[0, 392], [.2, 370], [.4, 330], [.65, 262], [.65, 196]], 2),

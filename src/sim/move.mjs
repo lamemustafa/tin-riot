@@ -6,7 +6,7 @@ const over = (f, b) => f.x + BODY.w > b.x && f.x - BODY.w < b.x + b.w && f.y + B
 // `near(x, y, r)` gives the solids around a point; plates are among them.
 export function move(f, input, map, near, dt) {
   const k = kit(f), mx = clamp(input.mx || 0, -1, 1), my = clamp(input.my || 0, -1, 1), up = !!input.up, down = my > 0.62
-  if (f.dashes < k.dashes && (f.dashWait -= dt) <= 0) { f.dashes++; f.dashWait = f.dashes < k.dashes ? BODY.dashWait : 0 }
+  if (f.dashes < k.dashes && (f.dashWait -= dt) <= 0) { f.dashes++; f.dashWait = f.dashes < k.dashes ? BODY.dashWait * k.dashRest : 0 }
   f.stun = Math.max(0, f.stun - dt)
   // Holding up after a landing hops again after a breath, so a thumb never has to let go and push anew.
   f.stood = f.ground ? f.stood + dt : 0
@@ -18,7 +18,7 @@ export function move(f, input, map, near, dt) {
     if (Math.hypot(dx, dy) < 0.25) { dx = f.face; dy = 0 }
     if (f.ground && dy > 0) dy = 0
     const n = Math.hypot(dx, dy) || 1
-    f.dash = BODY.dashTime; if (f.dashes === k.dashes) f.dashWait = BODY.dashWait
+    f.dash = BODY.dashTime; if (f.dashes === k.dashes) f.dashWait = BODY.dashWait * k.dashRest
     f.dashes--; f.dx = dx / n || f.face; f.dy = dy / n; f.did |= 1; f.rammed = 0
   }
   f.dashHeld = !!input.dash
@@ -44,7 +44,7 @@ export function move(f, input, map, near, dt) {
     const top = down ? BODY.dive : BODY.fall
     if (f.vy > top) f.vy = approach(f.vy, top, 3000 * dt)
   }
-  if (f.ground) f.fuel = Math.min(1, f.fuel + BODY.refuel * dt)
+  if (f.ground) f.fuel = Math.min(1, f.fuel + BODY.refuel * dt); else if (k.airfuel && !f.jet) f.fuel = Math.min(1, f.fuel + k.airfuel * dt)
   f.upHeld = up
 
   const solids = near(f.x, f.y, 120)
@@ -61,7 +61,7 @@ export function move(f, input, map, near, dt) {
   f.ground = false; f.on = null
   for (const b of solids) if (over(f, b)) {
     const deep = f.y + BODY.h - b.y
-    if (fell >= 0 ? deep <= fell * dt + 20 || deep < b.y + b.h - f.y + BODY.h : false) { f.y = b.y - BODY.h; f.ground = true }
+    if (fell >= 0 ? deep <= fell * dt + 20 || deep < b.y + b.h - f.y + BODY.h && !solids.some((q) => q !== b && over({ x: f.x, y: b.y - BODY.h }, q)) : false) { f.y = b.y - BODY.h; f.ground = true }
     else if (b.y + b.h - f.y + BODY.h > Math.abs(fell * dt) + 2) continue // already deep inside: x sorts it out
     else {
       // A head that only clips a corner slides round it instead of stopping dead.

@@ -29,7 +29,7 @@ export function skyline(seed, color, w = 1500, h = 420, busy = 1) {
 
 // The wall behind a storey: patched sheets, windows, pipes. Dark and quiet, so robots stand out.
 const props = ['window', 'fan', 'lamp', 'window', 'shelf', 'poster', 'window', 'board', 'lamp', 'window', 'shelf']
-export function wall(seed, tone) {
+export function wall(seed, tone, number = 0) {
   const r = dice(seed), w = 520, h = 232
   return paint(w, h, (g) => {
     g.fillStyle = tone; g.fillRect(0, 0, w, h)
@@ -45,6 +45,7 @@ export function wall(seed, tone) {
       if (kind === 'lamp') { line(g, x + 45, 0, x + 45, 34, dark, 3); const k = g.createLinearGradient(0, 46, 0, 200); k.addColorStop(0, 'rgba(255,214,140,.3)'); k.addColorStop(1, 'rgba(255,214,140,0)'); g.fillStyle = k; g.beginPath(); g.moveTo(x + 30, 46); g.lineTo(x + 60, 46); g.lineTo(x + 118, 200); g.lineTo(x - 28, 200); g.fill(); g.fillStyle = dark; g.beginPath(); g.moveTo(x + 38, 30); g.lineTo(x + 52, 30); g.lineTo(x + 64, 47); g.lineTo(x + 26, 47); g.fill(); g.fillStyle = '#ffe2a0'; g.fillRect(x + 34, 46, 22, 4) }
       if (kind === 'board') { g.fillStyle = ink; g.beginPath(); g.roundRect(x, y, 104, 62, 6); g.fill(); for (let q = 0; q < 3; q++) { g.fillStyle = pale; g.beginPath(); g.arc(x + 20 + q * 32, y + 24, 12, 0, 7); g.fill(); const a = -2.4 + r() * 2; line(g, x + 20 + q * 32, y + 24, x + 20 + q * 32 + Math.cos(a) * 9, y + 24 + Math.sin(a) * 9, dark, 2.6) } g.fillStyle = shade(tone, 0.12); g.fillRect(x + 10, y + 46, 84, 7) }
     }
+    if (number) { g.save(); g.translate(w / 2 + 6, 150); g.font = '150px Lilita, "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = shade(tone, 0.16); g.globalAlpha = 0.75; g.fillText(String(number), 0, 0); g.restore() }
     if (r() < 0.8) { const y = 18 + r() * 14; line(g, 0, y, w, y, 'rgba(10,8,30,.3)', 11); line(g, 0, y - 1, w, y - 1, shade(tone, 0.14), 6) }
     const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, 'rgba(12,8,34,.42)'); s.addColorStop(0.35, 'rgba(12,8,34,0)'); s.addColorStop(1, 'rgba(12,8,34,.12)'); g.fillStyle = s; g.fillRect(0, 0, w, h)
   }, 0, 0, 1)

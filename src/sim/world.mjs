@@ -1,15 +1,15 @@
-import { BODY, CAN, FOUND_GUNS, FUSE, GUNS, MELT, OIL, PARTS, PART_IDS, PLATE, RAM, RULES, SAW, STAMP, STEP, kit } from './config.mjs'
+import { BODY, CAN, FOUND_GUNS, FUSE, GUNS, MELT, OIL, PARTS, PART_IDS, PLATE, RAM, RULES, SAW, STAMP, STEP, TWISTS, kit } from './config.mjs'
 import { clear, floorY, heap, meltAfter, ray } from './heap.mjs'
 import { clamp, random, sweepBox, turn } from './math.mjs'
 import { move } from './move.mjs'
 
 // The whole match as plain data. Nothing here knows about screens, sound, clocks or the network.
 // `players` = [{ id, name, team, bot, look }]. Robots with the same team cannot hurt each other.
-export function createWorld({ seed = 1, map = seed, players, count = RULES.count, crews = false }) {
-  const m = heap(map)
+export function createWorld({ seed = 1, map = seed, players, count = RULES.count, crews = false, twist = null }) {
+  const m = heap(map), odd = TWISTS[twist] || {}
   const world = {
     map, seed: seed | 0, tick: 0, phase: 'count', clock: count, time: 0, nextId: 1, crews,
-    melt: meltAfter(0), surge: 0, rising: 0, chuteAt: 0, beaten: false,
+    melt: meltAfter(0), surge: 0, rising: 0, chuteAt: 0, beaten: false, crown: null, twist: TWISTS[twist] ? twist : null, surges: m.surges.map((s) => s * (odd.fast || 1)),
     fighters: [], shots: [], plates: [], items: [], crates: [], offers: [], events: [],
   }
   const order = m.starts.map((p) => [random(world), p]).sort((a, b) => a[0] - b[0]).map((p) => p[1])
@@ -20,12 +20,15 @@ export function createWorld({ seed = 1, map = seed, players, count = RULES.count
       ...body(order[i % order.length]),
     })
   })
+  if (odd.part) for (const f of world.fighters) { f.parts.push(odd.part); wear(f); const k = kit(f); f.dashes = k.dashes; f.plates = k.plates; f.hp = k.hp }
+  for (let i = 1; i < (odd.crates || 1); i++) for (const [x, y] of m.crates) world.crates.push({ id: world.nextId++, x: x + 50, y: y + BODY.h - 21, vy: 0, hp: CAN.crateHp, chute: false })
   for (const [x, y] of m.crates) world.crates.push({ id: world.nextId++, x, y: y + BODY.h - 21, vy: 0, hp: CAN.crateHp, chute: false })
-  m.guns.forEach(([x, y], i) => world.items.push({ id: world.nextId++, kind: 'gun', type: FOUND_GUNS[(i + Math.floor(random(world) * 2)) % FOUND_GUNS.length], x, y, vx: 0, vy: 0, life: 999 }))
+  m.guns.forEach(([x, y], i) => world.items.push({ id: world.nextId++, kind: 'gun', type: odd.gun || FOUND_GUNS[(i + Math.floor(random(world) * 2)) % FOUND_GUNS.length], x, y, vx: 0, vy: 0, life: 999 }))
   for (const i of world.items) i.ammo = GUNS[i.type].ammo
   for (const [x, y] of m.oils) world.items.push({ id: world.nextId++, kind: 'oil', type: 'oil', ammo: 0, x, y: y + 8, vx: 0, vy: 0, life: 999 })
   return world
 }
+const foundGun = (world) => TWISTS[world.twist]?.gun || FOUND_GUNS[Math.floor(random(world) * FOUND_GUNS.length)]
 function body([x, y]) {
   return {
     x, y, vx: 0, vy: 0, face: x < 2300 ? 1 : -1, aim: x < 2300 ? 0 : Math.PI, ground: false, jet: false, rising: false, fuel: 1, early: 0, coyote: 0, upHeld: false, on: null,
@@ -49,7 +52,7 @@ export function step(world, inputs = {}, dt = STEP) {
   world.tick++
   if (world.phase === 'over') return world
   if (world.phase === 'count') {
-    const was = Math.ceil(world.clock)
+    const was = world.tick === 1 ? 99 : Math.ceil(world.clock)
     world.clock -= dt
     if (world.clock <= 0) { world.phase = 'play'; say(world, 'go') } else if (Math.ceil(world.clock) !== was) say(world, 'count', { n: Math.ceil(world.clock) })
     for (const f of world.fighters) look(f, inputs[f.id] || {})
@@ -91,11 +94,11 @@ function flood(world, map, dt) {
     world.melt = Math.min(world.melt, a + (b - a) * (t * t * (3 - 2 * t)))
     if (world.rising <= RULES.rise && world.rising + dt > RULES.rise) say(world, 'surge', { n })
     if (world.rising <= 0) { world.melt = b; world.chuteAt = world.time + RULES.chute; say(world, 'calm', { n }) }
-  } else if (n < RULES.surges.length && world.time >= RULES.surges[n]) {
+  } else if (n < world.surges.length && world.time >= world.surges[n]) {
     world.surge++; world.rising = RULES.rise + RULES.siren
-    say(world, 'siren', { n: world.surge, last: world.surge === RULES.surges.length })
-    if (world.surge === RULES.rebuilt) { say(world, 'last'); for (const f of world.fighters) f.hp = f.dead > 0 ? f.hp : kit(f).hp } // the last body starts whole
-  } else if (world.time > RULES.last && n >= RULES.surges.length) {
+    say(world, 'siren', { n: world.surge, last: world.surge === world.surges.length })
+    if (world.surge === RULES.rebuilt) { say(world, 'last'); for (const f of world.fighters) f.hp = f.dead > 0 ? f.hp : kit(f).hp; const king = fighter(world, world.crown); if (king && !king.out) { king.spare = Math.min(2, king.spare + 1); say(world, 'crowned', { id: king.id }) } } // the last body starts whole, and the crown buys one more
+  } else if (world.time > RULES.last && n >= world.surges.length) {
     if (world.time - dt <= RULES.last) say(world, 'creep')
     world.melt -= RULES.creep * dt
   }
@@ -105,7 +108,7 @@ function flood(world, map, dt) {
 function supply(world, map, n) {
   const t = map.tiers[Math.min(RULES.tiers - 1, n + 1)], x = t.x + 140 + random(world) * (t.w - 280), y = floorY(Math.min(RULES.tiers - 1, n + 1)) - 520
   world.crates.push({ id: world.nextId++, x, y, vy: 130, hp: CAN.crateHp, chute: true })
-  world.items.push({ id: world.nextId++, kind: 'gun', type: FOUND_GUNS[Math.floor(random(world) * FOUND_GUNS.length)], ammo: 0, x: x - 90, y: y - 30, vx: 0, vy: 130, life: 999, chute: true })
+  world.items.push({ id: world.nextId++, kind: 'gun', type: foundGun(world), ammo: 0, x: x - 90, y: y - 30, vx: 0, vy: 130, life: 999, chute: true })
   world.items.push({ id: world.nextId++, kind: 'oil', type: 'oil', ammo: 0, x: x + 90, y: y - 50, vx: 0, vy: 130, life: 999, chute: true })
   world.items[world.items.length - 2].ammo = GUNS[world.items[world.items.length - 2].type].ammo
   say(world, 'supply', { x, y })
@@ -126,14 +129,14 @@ export function act(world, f, input, map, dt) {
   const near = (x, y, r) => { const list = map.between(x - r, y - r, x + r, y + r); for (const p of world.plates) if (Math.abs(p.x + p.w / 2 - x) < 220 && Math.abs(p.y + p.h / 2 - y) < 220) list.push(p); return list }
   const vy = f.vy
   move(f, input, map, near, dt)
-  if (f.did & 1) say(world, 'dash', { id: f.id, x: f.x, y: f.y, dx: f.dx, dy: f.dy })
+  if (f.did & 1) { say(world, 'dash', { id: f.id, x: f.x, y: f.y, dx: f.dx, dy: f.dy }); if (k.n.coil && f.ammo !== Infinity) f.ammo = Math.min(Math.ceil(GUNS[f.gun].ammo * 1.6), f.ammo + Math.ceil(GUNS[f.gun].ammo * 0.05 * k.n.coil)) }
   if (f.did & 2) say(world, 'jump', { id: f.id, x: f.x, y: f.y })
   if (f.did & 4) say(world, 'pad', { id: f.id, x: f.x, y: f.y })
   if (f.did & 8) say(world, 'land', { id: f.id, x: f.x, y: f.y, v: f.fell })
 
   f.safe = Math.max(0, f.safe - dt); f.cool = Math.max(0, f.cool - dt); f.hurt += dt; f.dip = Math.max(0, f.dip - dt); f.fuseWait = Math.max(0, f.fuseWait - dt)
-  if (f.hurt > BODY.calm && f.hp < k.hp) f.hp = Math.min(k.hp, f.hp + BODY.heal * dt)
-  if (f.plates < k.plates && (f.plateWait -= dt) <= 0) { f.plates++; f.plateWait = PLATE.wait; say(world, 'ready', { id: f.id }) }
+  if (f.hurt > BODY.calm && f.hp < k.hp) f.hp = Math.min(k.hp, f.hp + BODY.heal * k.heal * dt)
+  if (f.plates < k.plates && (f.plateWait -= dt) <= 0) { f.plates++; f.plateWait = PLATE.wait * k.plateRest; say(world, 'ready', { id: f.id }) }
 
   if (f.y + BODY.h > world.melt + 6 && f.dip <= 0) {
     f.dip = MELT.again; f.vy = -MELT.throw; f.ground = false; f.coyote = f.early = 0; f.rising = false; f.fuel = 1; f.dash = 0; f.dips++; f.safe = 0
@@ -142,10 +145,10 @@ export function act(world, f, input, map, dt) {
     if (!up(f)) return
   }
   // Parts that work by touch
-  if (k.n.ram && f.dash > 0) touch(world, f, BODY.w + 26, BODY.h + 16, (e) => { if (f.rammed & (1 << world.fighters.indexOf(e))) return; f.rammed |= 1 << world.fighters.indexOf(e); damage(world, e, f, RAM.damage * k.n.ram, f.dx * RAM.push, -260, 'ram') })
-  if (k.n.springs && vy > 220 && !f.ground) touch(world, f, 34, 60, (e) => { if (f.y > e.y - STAMP.above || f.vy < 200) return; f.vy = -620; f.fuel = 1; damage(world, e, f, STAMP.damage * k.n.springs, 0, 260, 'stamp'); say(world, 'stamp', { id: f.id, x: e.x, y: e.y }) })
-  if (k.n.saws && (f.saw -= dt) <= 0) { let cut = false; touch(world, f, SAW.reach + BODY.w, SAW.reach + BODY.h * 0.6, (e) => { cut = true; damage(world, e, f, SAW.damage, (e.x - f.x) * 3, -60, 'saws') }); if (cut) f.saw = SAW.every / k.n.saws }
-  if (k.n.vent && f.jet && (f.ventWait -= dt) <= 0) { f.ventWait = 0.12; for (const e of world.fighters) if (up(e) && foes(e, f) && Math.abs(e.x - f.x) < 58 && e.y > f.y + 20 && e.y < f.y + 210 && clear(map, f.x, f.y, e.x, e.y)) damage(world, e, f, 5 * k.n.vent, 0, 90, 'vent') }
+  if (k.n.ram && f.dash > 0) touch(world, f, BODY.w + 26, BODY.h + 16, (e) => { if (f.rammed & (1 << world.fighters.indexOf(e))) return; f.rammed |= 1 << world.fighters.indexOf(e); damage(world, e, f, RAM.damage * k.n.ram, f.dx * RAM.push, -260, 'ram'); if (k.form.ram) f.dashes = Math.min(k.dashes, f.dashes + 1) })
+  if (k.n.springs && vy > 220 && !f.ground) touch(world, f, 34, 60, (e) => { if (f.y > e.y - STAMP.above || f.vy < 200) return; f.vy = -620; f.fuel = 1; damage(world, e, f, STAMP.damage * k.n.springs * (k.form.springs ? 1.6 : 1), 0, 260, 'stamp'); say(world, 'stamp', { id: f.id, x: e.x, y: e.y }) })
+  if (k.n.saws && (f.saw -= dt) <= 0) { let cut = false; touch(world, f, SAW.reach * (k.form.saws ? SAW.wide : 1) + BODY.w, SAW.reach * (k.form.saws ? SAW.wide : 1) + BODY.h * 0.6, (e) => { cut = true; damage(world, e, f, SAW.damage, (e.x - f.x) * 3, -60, 'saws') }); if (cut) f.saw = SAW.every / k.n.saws }
+  if (k.n.vent && f.jet && (f.ventWait -= dt) <= 0) { f.ventWait = 0.12; for (const e of world.fighters) if (up(e) && foes(e, f) && Math.abs(e.x - f.x) < 58 && e.y > f.y + 20 && e.y < f.y + (k.form.vent ? 300 : 210) && clear(map, f.x, f.y, e.x, e.y)) damage(world, e, f, 5 * k.n.vent, 0, 90, 'vent') }
 
   shoot(world, f, input, map, k, dt)
   if (input.plate && !f.plateHeld && f.plates > 0) plate(world, f, map, k)
@@ -160,7 +163,7 @@ function plate(world, f, map, k) {
   if (f.ground) { // a wall, or a roof when you look straight up
     if (s < -0.8) { w = long; h = thick; x = f.x - w / 2; y = f.y - BODY.h - 34 } else { w = thick; h = long; x = f.x + f.face * ahead - w / 2; y = f.y + BODY.h - h }
   } else { w = long; h = thick; x = f.x + f.vx * 0.05 - w / 2; y = f.y + BODY.h + 3 }
-  f.plates--; if (f.plates === k.plates - 1) f.plateWait = PLATE.wait
+  f.plates--; if (f.plates === k.plates - 1) f.plateWait = PLATE.wait * k.plateRest
   const p = { id: world.nextId++, by: f.id, team: f.team, x, y, w, h, hp: k.plateHp, full: k.plateHp, age: 0 }
   world.plates.push(p)
   const mine = world.plates.filter((q) => q.by === f.id && q.hp > 0); if (mine.length > k.plates + 1) mine[0].hp = 0
@@ -187,7 +190,7 @@ function fire(world, f, input, map, k) {
   const c = Math.cos(aim), s = Math.sin(aim), hit = ray(map, f.x, f.y - 2, c * 34, s * 34, 3), t = hit ? Math.max(0, hit.t - 0.1) : 1, x = f.x + c * 34 * t, y = f.y - 2 + s * 34 * t, volley = {}
   volleyOf(world, f, k, aim, x, y, volley)
   if (k.tail) volleyOf(world, f, { ...k, barrels: 1, pellets: Math.max(1, Math.round(k.pellets * 0.6)), damage: k.damage * k.barrels * 0.6 / (1 + 0.28 * (k.barrels - 1)) }, aim + Math.PI, f.x - c * 26, f.y - 2 - s * 26, volley)
-  if (k.n.bird && world.time - f.bird > 0.42) { f.bird = world.time; for (let i = 0; i < k.n.bird; i++) shot(world, f, { kind: 'bird', x: f.x - f.face * (26 + i * 16), y: f.y - 44 - i * 14, vx: c * 1200, vy: s * 1200, life: 0.5, radius: 4, damage: 8, push: 40, volley: {} }); say(world, 'tweet', { id: f.id, x: f.x, y: f.y }) }
+  if (k.n.bird && world.time - f.bird > 0.42) { f.bird = world.time; for (let i = 0; i < k.n.bird; i++) shot(world, f, { kind: 'bird', x: f.x - f.face * (26 + i * 16), y: f.y - 44 - i * 14, vx: c * 1200, vy: s * 1200, life: 0.5, radius: 4, damage: k.form.bird ? 12 : 8, push: 40, volley: {} }); say(world, 'tweet', { id: f.id, x: f.x, y: f.y }) }
   const down = s > 0.5 && !(f.ground && k.kick < 200), soft = f.ground && !down ? 0.3 : 1
   f.vx -= c * k.kick * soft
   if (down) { const lift = k.lift || k.kick; f.vy = f.vy > 0 && k.kick > 150 ? f.vy * 0.25 - s * lift : f.vy - s * (k.spin ? 122 : lift); if (k.kick > 150) f.ground = false } else f.vy -= s * k.kick * soft
@@ -201,7 +204,7 @@ function volleyOf(world, f, k, aim, x, y, volley) {
     const side = b - (k.barrels - 1) / 2
     for (let i = 0; i < k.pellets; i++) {
       const a = aim + side * 0.045 + (i - (k.pellets - 1) / 2) * (k.fan || 0) + (random(world) - 0.5) * 2 * k.spread, v = k.speed * (k.pellets > 3 ? 0.88 + random(world) * 0.24 : 1)
-      shot(world, f, { kind: f.gun, x: x + nx * side * 11, y: y + ny * side * 11, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: k.life, radius: k.radius, damage: k.damage, push: k.push / Math.sqrt(k.barrels), gravity: k.gravity || 0, bounces: k.bounces, bounce: k.bounce, burst: k.burst, pierce: k.pierce || 0, wire: k.wire, siphon: k.siphon, volley })
+      shot(world, f, { kind: f.gun, x: x + nx * side * 11, y: y + ny * side * 11, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: k.life, radius: k.radius, damage: k.damage, push: k.push / Math.sqrt(k.barrels), gravity: k.gravity || 0, bounces: k.bounces, bounce: k.bounce, burst: k.burst, pierce: k.pierce || 0, ripen: k.ripen, arcs: k.arcs, wire: k.wire, siphon: k.siphon, volley })
     }
   }
 }
@@ -259,7 +262,7 @@ function fly(world, s, map, dt) {
       return false
     }
     if (s.bounces > 0 && !wall.inside) {
-      s.bounces--
+      s.bounces--; if (s.ripen > 1) s.damage *= s.ripen
       if (wall.nx) s.vx = Math.abs(s.vx) * wall.nx * s.bounce; else { s.vy = Math.abs(s.vy) * wall.ny * s.bounce; if (s.gravity) s.vx *= 0.85 }
       s.x += wall.nx * 0.5; s.y += wall.ny * 0.5; s.struck = []
       say(world, 'bounce', { x: s.x, y: s.y, gun: s.kind, nx: wall.nx, ny: wall.ny }); rest *= 1 - t
@@ -280,9 +283,12 @@ function strike(world, s, e, map) {
   if (by && up(by)) {
     if (s.siphon) by.hp = Math.min(kit(by).hp, by.hp + s.damage * s.siphon)
     if (s.wire) {
+      const done = [e]
+      for (let i = 0; i < (s.arcs || 1); i++) {
       let to = null, far = 250
-      for (const o of world.fighters) if (o !== e && up(o) && foes(o, s) && o.safe <= 0) { const d = Math.hypot(o.x - e.x, o.y - e.y); if (d < far && clear(map, e.x, e.y, o.x, o.y)) { far = d; to = o } }
-      if (to) { say(world, 'zap', { x: e.x, y: e.y, x2: to.x, y2: to.y }); damage(world, to, by, s.damage * s.wire, 0, -20, 'wire') }
+      for (const o of world.fighters) if (!done.includes(o) && up(o) && foes(o, s) && o.safe <= 0) { const d = Math.hypot(o.x - e.x, o.y - e.y); if (d < far && clear(map, e.x, e.y, o.x, o.y)) { far = d; to = o } }
+      if (to) { say(world, 'zap', { x: e.x, y: e.y, x2: to.x, y2: to.y }); done.push(to); damage(world, to, by, s.damage * s.wire, 0, -20, 'wire') }
+      }
     }
   }
   if (s.burst) { burst(world, s, s.x, s.y, e.id); return false }
@@ -317,8 +323,8 @@ export function damage(world, e, by, amount, px, py, gun, quiet, x = e.x, y = e.
   if (by && by !== e) { by.dealt += amount; e.lastBy = by.id; e.lastAt = world.tick }
   if (!quiet) say(world, 'hit', { id: e.id, by: by?.id, n: amount, x, y, px, py, gun }); else say(world, 'hit', { id: e.id, by: null, n: amount, x, y, px: 0, py: -1, gun })
   if (e.hp <= 0) return beat(world, e, by && by !== e ? by : world.tick - e.lastAt < 300 ? fighter(world, e.lastBy) : null, gun, px, py)
-  const n = kit(e).n.fuse
-  if (n && e.hp < FUSE.at && e.fuseWait <= 0) { e.fuseWait = FUSE.wait; burst(world, { by: e.id, team: e.team, kind: 'fuse', burst: { radius: FUSE.radius, damage: FUSE.damage * n, push: FUSE.push, quiet: true } }, e.x, e.y) }
+  const n = kit(e).n.fuse, big = kit(e).form.fuse
+  if (n && e.hp < FUSE.at && e.fuseWait <= 0) { e.fuseWait = FUSE.wait * (big ? 0.5 : 1); burst(world, { by: e.id, team: e.team, kind: 'fuse', burst: { radius: FUSE.radius * (big ? 1.3 : 1), damage: FUSE.damage * n, push: FUSE.push, quiet: true } }, e.x, e.y) }
 }
 function beat(world, e, by, gun, px, py) {
   const streak = e.streak
@@ -328,15 +334,29 @@ function beat(world, e, by, gun, px, py) {
   if (by) {
     revenge = by.nemesis === e.id; if (revenge) by.nemesis = null
     by.kos++; by.streak++; e.nemesis = by.id
-    if (by.kos >= RULES.spare && !by.earned && !by.out) { by.earned = true; by.spare = 1; say(world, 'spare', { id: by.id, x: by.x, y: by.y }) }
+    if (by.kos >= RULES.spare && !by.earned && !by.out) { by.earned = true; by.spare = Math.min(2, by.spare + 1); say(world, 'spare', { id: by.id, x: by.x, y: by.y }) }
     if (up(by)) by.hp = Math.min(kit(by).hp, by.hp + BODY.mend)
     world.offers.push({ id: world.nextId++, to: by.id, parts: choice(world, by, e), x: e.x, y: e.y, age: 0, set: false, arm: CAN.arm, ax: e.x, ay: e.y, lx: 0, rx: 0 })
   }
+  // The crown goes to the first robot to beat two, and then to whoever beats its owner. It mends you, and at the 4th siren it buys a spare body.
+  if (world.crown === e.id || !world.crown) {
+    const was = world.crown; world.crown = by && !by.out && (was || by.kos >= 2) ? by.id : null
+    if (world.crown) { if (up(by)) by.hp = Math.min(kit(by).hp, by.hp + 60); say(world, 'crown', { id: by.id, from: was, x: by.x, y: by.y }) }
+  }
   if (e.gun !== 'tapper' && e.ammo > 0) world.items.push({ id: world.nextId++, kind: 'gun', type: e.gun, ammo: e.ammo, x: e.x, y: e.y, vx: px * 0.2, vy: -260, life: 14 })
   const back = rebuilding(world) || e.spare > 0, spent = back && !rebuilding(world)
-  if (spent) e.spare = 0
+  if (spent) e.spare--
   if (back) { e.dead = BODY.respawn; e.spot = null } else { e.out = true; e.dead = 1; e.place = left(world) + 1 }
   say(world, 'beat', { id: e.id, by: by?.id ?? null, gun, revenge, streak: by?.streak || 0, ended: streak, back, spent, left: left(world), x: e.x, y: e.y, px, py })
+  if (!back && !world.crews && left(world) === 2) duel(world)
+}
+
+// The last two get a breath: both mended to at least 60%, and a crate comes down between them.
+function duel(world) {
+  const two = world.fighters.filter((f) => !f.out)
+  for (const f of two) if (up(f)) f.hp = Math.max(f.hp, kit(f).hp * 0.6)
+  const x = (two[0].x + two[1].x) / 2, y = Math.min(two[0].y, two[1].y) - 420
+  world.crates.push({ id: world.nextId++, x, y, vy: 130, hp: CAN.crateHp, chute: true }); say(world, 'duel', { ids: two.map((f) => f.id), x, y })
 }
 
 // ---- parts ----
@@ -345,18 +365,20 @@ export const room = (f, p) => f.parts.filter((q) => q === p).length < PARTS[p].m
 function choice(world, f, from) {
   const can = PART_IDS.filter((p) => room(f, p) && !(p === 'wax' && world.surge > 6)), worn = (from?.parts || []).filter((p) => can.includes(p))
   const a = worn.length ? worn[Math.floor(random(world) * worn.length)] : can[Math.floor(random(world) * can.length)]
-  const twin = can.filter((p) => p !== a), odd = twin.filter((p) => PARTS[p].side !== PARTS[a].side), other = odd.length ? odd : twin, b = other[Math.floor(random(world) * other.length)]
+  const twin = can.filter((p) => p !== a), odd = twin.filter((p) => PARTS[p].side !== PARTS[a].side), other = odd.length ? odd : twin, mine = twin.filter((p) => f.parts.includes(p)), lean = mine.length && random(world) < 0.55 ? mine : other, b = lean[Math.floor(random(world) * lean.length)] // often something you already wear, so a build can grow
   return random(world) < 0.5 ? [a, b] : [b, a]
 }
 export function bolt(world, f, part, x = f.x, y = f.y) {
   if (!room(f, part)) { f.hp = Math.min(kit(f).hp, f.hp + 20); return }
   const was = kit(f)
   f.parts.push(part)
-  if (f.parts.length > CAN.slots) say(world, 'shed', { id: f.id, part: f.parts.shift(), x: f.x, y: f.y })
+  if (f.parts.length > CAN.slots) { // the oldest part you have only one of makes room; pairs stay together
+    const i = f.parts.slice(0, -1).findIndex((p) => f.parts.filter((q) => q === p).length === 1), [gone] = f.parts.splice(Math.max(0, i), 1); say(world, 'shed', { id: f.id, part: gone, x: f.x, y: f.y })
+  }
   wear(f)
   const now = kit(f)
-  f.hp = Math.min(now.hp, f.hp + (part === 'boiler' ? 50 : 0)); f.dashes = Math.max(0, f.dashes + now.dashes - was.dashes); f.plates = Math.max(0, f.plates + now.plates - was.plates)
-  say(world, 'bolt', { id: f.id, part, n: now.n[part], x, y })
+  f.hp = Math.min(now.hp, f.hp + (part === 'boiler' ? 45 : 0)); f.dashes = Math.max(0, f.dashes + now.dashes - was.dashes); f.plates = Math.max(0, f.plates + now.plates - was.plates)
+  say(world, 'bolt', { id: f.id, part, n: now.n[part], x, y, form: !!now.form[part] && !was.form[part] })
 }
 // Two parts hang beside whoever won them. They float along until you slow down, settle, and arm a moment later.
 // Then they wait for your feet: step left or step right.
@@ -366,7 +388,7 @@ function offer(world, map, dt) {
   world.offers = world.offers.filter((o) => {
     const f = fighter(world, o.to)
     if (!f || f.out) return false
-    if (f.dead > 0) { o.set = false; return true }
+    if (f.dead > 0) { o.set = false; o.age = 0; return true }
     if (busy.has(o.to)) { o.wait = true; return true }
     busy.add(o.to); o.wait = false; o.age += dt
     if (o.set && (Math.abs(f.x - o.ax) > 330 || Math.abs(f.y - o.ay) > 190 || o.ay > world.melt - 40)) o.set = false
@@ -376,9 +398,11 @@ function offer(world, map, dt) {
       if (o.age > 0.35 && (f.ground && Math.abs(f.vx) < 150 || o.age > 2.6)) { o.set = true; o.arm = CAN.arm }
       return true
     }
-    if ((o.arm = Math.max(0, o.arm - dt)) > 0) return true
     const l = Math.abs(f.x - o.ax - o.lx) < BODY.w + 17 && Math.abs(f.y - o.ay) < 56, r = Math.abs(f.x - o.ax - o.rx) < BODY.w + 17 && Math.abs(f.y - o.ay) < 56
-    if (!l && !r && o.age < CAN.choose) return true
+    // Whoever already stands on one has to step off it first, so no part is ever taken by accident.
+    if ((o.arm = Math.max(0, o.arm - dt)) > 0) { o.on = l || r; return true }
+    if (o.on && !l && !r) o.on = false
+    if ((!l && !r || o.on) && o.age < CAN.choose) return true
     const n = l && r ? (Math.abs(f.x - o.ax - o.lx) < Math.abs(f.x - o.ax - o.rx) ? 0 : 1) : l ? 0 : r ? 1 : f.x < o.ax ? 0 : 1
     bolt(world, f, o.parts[n], o.ax + (n ? o.rx : o.lx), o.ay)
     return false
@@ -413,7 +437,7 @@ function moveThings(world, map, dt) {
       say(world, 'crack', { x: c.x, y: c.y })
       const lucky = random(world) < 0.78
       world.items.push(lucky ? { id: world.nextId++, kind: 'part', type: PART_IDS[Math.floor(random(world) * PART_IDS.length)], ammo: 0, x: c.x, y: c.y, vx: 0, vy: -300, life: 40 } : { id: world.nextId++, kind: 'gun', type: 'x', ammo: 0, x: c.x, y: c.y, vx: 0, vy: -300, life: 40 })
-      const i = world.items[world.items.length - 1]; if (i.type === 'x') { i.type = FOUND_GUNS[Math.floor(random(world) * FOUND_GUNS.length)]; i.ammo = GUNS[i.type].ammo }
+      const i = world.items[world.items.length - 1]; if (i.type === 'x') { i.type = foundGun(world); i.ammo = GUNS[i.type].ammo }
     } else fall(c, map, dt, 21, c.chute)
   }
   world.crates = world.crates.filter((c) => c.hp > 0 && c.y < world.melt + 30)
@@ -438,18 +462,19 @@ function spot(world, f, map) {
   let best = null, score = -1e9
   const low = Math.min(RULES.tiers - 1, world.surge + (world.rising > 0 ? 1 : 0))
   for (const n of map.nav.nodes) {
-    if (n.tier < low || n.tier > low + 2) continue
+    if (n.tier < low || n.tier > low + 2 || n.y + BODY.h > world.melt - 60) continue
     let near = 1500
     for (const e of world.fighters) if (e !== f && up(e) && foes(e, f)) near = Math.min(near, Math.hypot(e.x - n.x, e.y - n.y) + (clear(map, e.x, e.y, n.x, n.y) ? 0 : 200))
     const s = -Math.abs(Math.min(near, 1100) - 820) * (near < 820 ? 1.6 : 1) + random(world) * 140
     if (s > score) { score = s; best = n }
   }
+  best ||= map.nav.nodes.reduce((a, b) => b.y < a.y ? b : a) // everything else is under melt
   f.spot = [best.x, best.y]; f.x = best.x; f.y = best.y; f.vx = f.vy = 0
   say(world, 'drop', { id: f.id, x: f.x, y: f.y })
 }
 function respawn(world, f, map) {
   if (!f.spot) spot(world, f, map)
-  const gun = FOUND_GUNS[Math.floor(random(world) * FOUND_GUNS.length)]
+  const gun = foundGun(world)
   Object.assign(f, body(f.spot), { gun, ammo: Math.ceil(GUNS[gun].ammo * 0.6) }) // rebuilt robots land armed
   const k = kit(f); f.hp = k.hp; f.dashes = k.dashes; f.plates = k.plates
   say(world, 'spawn', { id: f.id, x: f.x, y: f.y })

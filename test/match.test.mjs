@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BODY, RULES } from '../src/sim/config.mjs'
+import { BODY, RULES, TWIST_IDS } from '../src/sim/config.mjs'
 import { buildHeap, floorY, heap, meltAfter, route } from '../src/sim/heap.mjs'
 import { createWorld, step, up } from '../src/sim/world.mjs'
 import { createMinds, think } from '../src/sim/bots.mjs'
@@ -19,16 +19,22 @@ test('every match ends with one robot standing, every place is given once, and n
   }
 })
 test('three crews of three; one crew is left', () => { const w = play(31, 5, true); assert.equal(w.fighters.length, 9); assert.ok(new Set(w.fighters.filter((f) => !f.out).map((f) => f.team)).size <= 1) })
-test('beaten robots come back until the fourth siren; after that only once, with a spare they earned', () => {
-  let late = 0, early = 0; const spent = new Map(), earned = new Set()
-  play(41, 6, false, (w) => { for (const e of w.events) { if (e.k === 'spare') { assert.ok(!earned.has(e.id)); earned.add(e.id); assert.ok(w.fighters.find((f) => f.id === e.id).kos >= RULES.spare) } if (e.k === 'beat') { if (w.surge >= RULES.rebuilt) { late++; assert.equal(e.back, e.spent); if (e.spent) { assert.ok(earned.has(e.id) && !spent.has(e.id)); spent.set(e.id, 1) } } else { early++; assert.equal(e.back, true) } } } })
+test('beaten robots come back until the fourth siren; after that only with a spare they earned', () => {
+  let late = 0, early = 0; const spent = new Map(), paid = new Map(), earned = new Set(), count = (map, id) => map.set(id, (map.get(id) || 0) + 1)
+  play(41, 6, false, (w) => { for (const e of w.events) { if (e.k === 'crowned') count(paid, e.id); if (e.k === 'spare') { count(paid, e.id); assert.ok(!earned.has(e.id)); earned.add(e.id); assert.ok(w.fighters.find((f) => f.id === e.id).kos >= RULES.spare) } if (e.k === 'beat') { if (w.surge >= RULES.rebuilt) { late++; assert.equal(e.back, e.spent); if (e.spent) { count(spent, e.id); assert.ok(spent.get(e.id) <= (paid.get(e.id) || 0)) } } else { early++; assert.equal(e.back, true) } } } })
   assert.ok(early > 0 && late > 0 && spent.size > 0)
 })
 test('the melt covers one storey a surge, leaves the next dry, and in the end takes everything', () => {
-  for (let n = 1; n <= RULES.surges.length; n++) { assert.ok(meltAfter(n) < floorY(n - 1)); assert.ok(meltAfter(n) > floorY(n) + 40) }
+  for (let n = 1; n <= RULES.surges; n++) { assert.ok(meltAfter(n) < floorY(n - 1)); assert.ok(meltAfter(n) > floorY(n) + 40) }
   const w = createWorld({ seed: 5, players: [{ id: 'a' }, { id: 'b' }] }); while (w.phase !== 'over' && w.tick < 60 * 260) step(w, {}); assert.equal(w.phase, 'over'); assert.ok(w.time < 175, `${w.time}`)
 })
 test('the melt hurts and throws a robot out again', () => {
   const w = createWorld({ seed: 5, count: 0.01, players: [{ id: 'a' }, { id: 'b' }] }); step(w); const a = w.fighters[0]; a.x = 20; a.y = 66; a.safe = 0; step(w); step(w); assert.ok(a.hp < BODY.hp && a.vy < -500)
 })
 test('the first match is gentler than heat 1, and heat 10 is sharper than both', () => { const m = (h) => [...createMinds(createWorld({ seed: 1, players: lineup([]) }), h).values()][0].level; assert.ok(m(0).miss > m(1).miss && m(1).miss > m(10).miss && m(1).react > m(10).react) })
+test('the crown goes to the first to beat two, then to whoever beats its owner, and pays one spare body at the 4th siren', () => {
+  let king = null, moves = 0, paid = 0
+  play(43, 6, false, (w) => { for (const e of w.events) { if (e.k === 'crown') { if (king) assert.equal(e.from, king); else assert.ok(w.fighters.find((f) => f.id === e.id).kos >= 2); king = e.id; moves++ } if (e.k === 'crowned') { paid++; assert.equal(e.id, king); assert.ok(w.fighters.find((f) => f.id === e.id).spare >= 1) } } king = w.crown })
+  assert.ok(moves > 1 && paid <= 1)
+})
+test('every odd rule plays through to one winner', () => { for (const twist of TWIST_IDS) { const w = createWorld({ seed: 12, twist, players: lineup([]) }), minds = createMinds(w, 6, 3); while (w.phase !== 'over' && w.tick < 60 * 200) step(w, think(w, minds, 1 / 60)); assert.equal(w.phase, 'over', twist); assert.equal(w.fighters.filter((f) => f.place === 1).length, 1) } })

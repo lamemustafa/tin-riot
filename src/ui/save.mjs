@@ -1,7 +1,7 @@
-import { PARTS } from '../sim/config.mjs'
+import { FORMS, PARTS, TWIST_IDS } from '../sim/config.mjs'
 // What this phone remembers. If storage is blocked the game still plays; it just forgets.
 const KEY = 'tin-riot-2'
-const fresh = () => ({ name: '', look: 0, paint: 0, mode: 'riot', sound: true, music: true, calm: false, upright: false, buzz: true, reach: 1, size: 1, lefty: false, dash: null, plate: null, heat: 1, bestHeat: 1, matches: 0, wins: 0, streak: 0, bestStreak: 0, kos: 0, found: [], dares: [], done: 0, daily: null, taught: 0 })
+const fresh = () => ({ name: '', look: 0, paint: 0, mode: 'riot', sound: true, music: true, calm: false, upright: false, buzz: true, reach: 1, size: 1, lefty: false, dash: null, plate: null, heat: 1, bestHeat: 1, matches: 0, wins: 0, streak: 0, bestStreak: 0, kos: 0, found: [], dares: [], done: 0, daily: null, taught: 0, forms: [], badges: Array(10).fill(0), days: 0 })
 let data = fresh()
 // A save can be damaged or come from another version. Each field is kept only if it makes sense.
 const LIMIT = { look: [0, 9], paint: [0, 7], reach: [0, 2], size: [0, 2], heat: [1, 10], bestHeat: [1, 10] }
@@ -14,8 +14,9 @@ export function mend(raw) {
   if (typeof raw.name === 'string') d.name = raw.name.slice(0, 10)
   if (['riot', 'crews', 'daily'].includes(raw.mode)) d.mode = raw.mode
   for (const k of ['dash', 'plate']) if (Array.isArray(raw[k]) && raw[k].length === 2 && raw[k].every(Number.isFinite)) d[k] = raw[k]
-  for (const k of ['found', 'dares']) if (Array.isArray(raw[k])) d[k] = [...new Set(raw[k].filter((x) => typeof x === 'string'))]
-  d.found = d.found.filter((p) => Object.hasOwn(PARTS, p))
+  for (const k of ['found', 'dares', 'forms']) if (Array.isArray(raw[k])) d[k] = [...new Set(raw[k].filter((x) => typeof x === 'string'))]
+  d.found = d.found.filter((p) => Object.hasOwn(PARTS, p)); d.forms = d.forms.filter((p) => Object.hasOwn(FORMS, p))
+  if (Array.isArray(raw.badges)) d.badges = d.badges.map((_, i) => (raw.badges[i] | 0) & 7)
   const t = raw.daily; if (t && typeof t.day === 'string' && Number.isInteger(t.place) && Number.isInteger(t.kos)) d.daily = { day: t.day, place: t.place, kos: t.kos, tries: t.tries | 0 }
   return d
 }
@@ -37,7 +38,9 @@ export const DARES = {
   six: { text: 'Beat 6 robots in one match', goal: 6, count: (m) => m.kos },
   roof: { text: 'Stand on the last roof', goal: 1, count: (m) => m.roof },
   win: { text: 'Win a match', goal: 1, count: (m) => +m.won },
-  top3: { text: 'Finish in the first three', goal: 1, count: (m) => +(m.place <= 3) },
+  top3: { text: 'Beat 2 robots and finish in the first three', goal: 1, count: (m) => +(m.place <= 3 && m.kos >= 2) },
+  crown: { text: 'Take the crown', goal: 1, count: (m) => m.crowns },
+  form: { text: 'Stack one part until it changes', goal: 1, count: (m) => m.forms.length },
   air: { text: 'Beat 2 robots while you fly', goal: 2, count: (m) => m.air },
   bath: { text: 'Knock a robot into the melt', goal: 1, count: (m) => m.bath },
   dodge: { text: 'Dash through 5 shots', goal: 5, count: (m) => m.dodges },
@@ -60,17 +63,21 @@ export function deal(d, dice = Math.random) {
   while (d.dares.length < 3) { const pool = (d.done < 3 ? EASY : Object.keys(DARES)).filter((k) => !d.dares.includes(k)); d.dares.push(pool[Math.floor(dice() * pool.length)]) }
   return d.dares
 }
+// Three badges for every robot: win with it, win with 6 beaten, win at level 8 or higher.
+export const BADGES = ['Win a match', 'Win with 6 beaten', 'Win at level 8 or higher']
+export const twistOf = (day) => TWIST_IDS[daySeed(day + 'twist') % TWIST_IDS.length]
+const before = (day) => { const [y, m, d] = day.split('-').map(Number); return today(new Date(y, m - 1, d - 1)) }
 // Writes down a finished match and says what changed.
 export function record(d, m, { daily = null } = {}) {
-  const was = d.heat, before = d.done, news = m.found.filter((p) => !d.found.includes(p))
-  d.matches++; d.kos += m.kos; d.found.push(...news)
+  const was = d.heat, done = d.done, forms = m.forms.filter((p) => !d.forms.includes(p)), earned = (m.won ? 1 : 0) | (m.won && m.kos >= 6 ? 2 : 0) | (m.won && was >= 8 && !daily ? 4 : 0), badges = BADGES.filter((_, i) => earned & ~(d.badges[m.look] || 0) & 1 << i), news = m.found.filter((p) => !d.found.includes(p))
+  d.matches++; d.kos += m.kos; d.found.push(...news); d.forms.push(...forms); d.badges[m.look] = (d.badges[m.look] || 0) | earned
   if (m.won) { d.wins++; d.streak++; d.bestStreak = Math.max(d.bestStreak, d.streak) } else d.streak = 0
   if (!daily) { d.heat = m.won ? Math.min(HEAT, d.heat + 1) : (m.of < 4 ? m.place === m.of && m.kos < 2 : m.place > Math.ceil(m.of * 0.7)) ? Math.max(1, d.heat - 1) : d.heat; d.bestHeat = Math.max(d.bestHeat, d.heat) }
-  else if (d.daily?.day !== daily || m.place < d.daily.place || m.place === d.daily.place && m.kos > d.daily.kos) d.daily = { day: daily, place: m.place, kos: m.kos, tries: (d.daily?.day === daily ? d.daily.tries : 0) + 1 }
+  else if (d.daily?.day !== daily) { d.days = d.daily?.day === before(daily) ? d.days + 1 : 1; d.daily = { day: daily, place: m.place, kos: m.kos, tries: 1 } } // the first try counts, the rest are practice
   else d.daily.tries++
   const dares = deal(d).map((k) => { const n = Math.min(DARES[k].goal, DARES[k].count(m)); return { id: k, text: DARES[k].text, n, goal: DARES[k].goal, ok: n >= DARES[k].goal } })
   d.done += dares.filter((x) => x.ok).length; d.dares = d.dares.filter((k) => !dares.find((x) => x.id === k)?.ok); deal(d)
-  return { change: d.heat - was, news, dares, paint: PAINTS.find((p) => p.at > before && p.at <= d.done) || null }
+  return { change: d.heat - was, news, forms, badges, dares, paint: PAINTS.find((p) => p.at > done && p.at <= d.done) || null }
 }
 export const today = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 export const daySeed = (day) => [...day].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 1

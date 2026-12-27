@@ -56,7 +56,7 @@ export function createRobots() {
     g.restore()
     if (n.ram) at(g, parts.ram, f.x + flip * 29, f.y - bob + 2, 1.3 + 0.1 * n.ram, lean, flip)
     // circling and hovering things
-    if (n.saws) for (let i = 0; i < n.saws; i++) { const b = t * SAW.turn + i * Math.PI * 2 / n.saws; at(g, parts.saws, f.x + Math.cos(b) * SAW.reach, f.y + Math.sin(b) * SAW.reach * 0.8, 1, t * 16) }
+    if (n.saws) for (let i = 0; i < n.saws; i++) { const wide = n.saws > 2 ? SAW.wide : 1, b = t * SAW.turn + i * Math.PI * 2 / n.saws; at(g, parts.saws, f.x + Math.cos(b) * SAW.reach * wide, f.y + Math.sin(b) * SAW.reach * wide * 0.8, wide, t * 16) }
     if (n.bird) for (let i = 0; i < n.bird; i++) at(g, parts.bird, f.x - flip * (26 + i * 16), f.y - 44 - i * 14 + Math.sin(t * 9 + i) * 3, 0.95 - i * 0.08, 0, flip)
   }
   return { draw, dressed, guns, parts, faces }

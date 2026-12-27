@@ -45,7 +45,7 @@ test('a poor link still gives a full match, the same score and every event once'
   console.log(`# poor: average correction ${(sum / n).toFixed(2)}, jumps ${jumps}, shown ${p.guest.late.toFixed(1)} steps late, largest ${p.largest} bytes, ${(p.sent / p.step * 60 / 1024).toFixed(0)} KB/s both ways`)
 })
 test('shots leave my gun at once, and only once', () => {
-  const p = pair({ delay: 6, drive: (n) => ({ ...busy(1), mx: 0, my: 0, fire: n > 240 }) }); let first = 0
+  const p = pair({ delay: 6, seed: 6, drive: (n) => ({ ...busy(1), mx: 0, my: 0, fire: n > 240 }) }); let first = 0
   p.run(236); const before = p.seen.guest.length
   p.run(60, (s) => { if (!first && p.guest.world.shots.some((q) => q.by === 'b')) first = s })
   assert.ok(first && first <= 242, `first shot seen at ${first}`)

@@ -1,7 +1,8 @@
-import { BODY, CAN, GUNS, PARTS, PLATE, RULES, STEP, kit } from '../sim/config.mjs'
-import { floorY, heap, ray } from '../sim/heap.mjs'
+import { BODY, CAN, FORMS, GUNS, PARTS, PLATE, RULES, STEP, kit } from '../sim/config.mjs'
+import { heap, meltAfter, ray } from '../sim/heap.mjs'
 import { fighter, foes, up } from '../sim/world.mjs'
 import { clamp, turn } from '../sim/math.mjs'
+import { RIVALS } from '../sim/bots.mjs'
 import { CREWS, INK, LOOKS, PART_TONE, THING_ART, box, canvas, disc, paint, poly, put, shade } from './art.mjs'
 import * as back from './backdrop.mjs'
 import { createRobots } from './robot.mjs'
@@ -14,7 +15,7 @@ export function createScene(view, { calm = false } = {}) {
   const g = view.getContext('2d', { alpha: false }), robots = createRobots()
   const skyStrip = back.sky(), sunDisc = back.sun(), far = back.skyline(3, '#6a4386', 1500, 420), mid = back.skyline(11, '#43306e', 1700, 460, 1.3)
   // Rust below, steel in the middle, night at the top: the colour behind you says how high you are
-  const walls = ['#4b3a55', '#4a3f63', '#3a4470', '#354a72', '#373f73', '#3d3a72', '#443a70', '#4a3a6c'].map((c, i) => [0, 1, 2].map((n) => back.wall(i * 5 + n * 2 + 1, c)))
+  const TONES = ['#6b3340', '#6a4a34', '#4f5a3a', '#2f5f56', '#2b5570', '#38478a', '#573a86', '#6b3672'], walls = TONES.map((c, i) => [0, 1, 2].map((n) => back.wall(i * 5 + n * 2 + 1, c, n === 0 ? i + 1 : 0)))
   const things = Object.fromEntries(['crate', 'oil', 'chute'].map((k) => [k, paint(80, 80, THING_ART[k])])), padPic = back.pad()
   const bolts = Object.fromEntries([MINE, MATE, FOE].map((c) => [c, {
     slug: paint(44, 20, (q) => { q.globalAlpha = 0.28; q.beginPath(); q.ellipse(0, 0, 20, 8, 0, 0, 7); q.fillStyle = c; q.fill(); q.globalAlpha = 1; box(q, -14, -4, 28, 8, 4, c, 0); box(q, -4, -2.4, 17, 4.800, 2.4, '#fff', 0) }),
@@ -29,10 +30,10 @@ export function createScene(view, { calm = false } = {}) {
   const meltGrad = canvas(4, 128); { const q = meltGrad.getContext('2d'), k = q.createLinearGradient(0, 0, 0, 128); for (const [at, c] of [[0, '#fff3a0'], [0.07, '#ffd04a'], [0.25, '#ff8a2a'], [1, '#c22a3a']]) k.addColorStop(at, c); q.fillStyle = k; q.fillRect(0, 0, 4, 128) }
   const pics = new Map(), pic = (key, fn) => { let s = pics.get(key); if (!s) { s = fn(); pics.set(key, s) } return s }
   const cam = { x: 2300, y: 0, z: 1, w: 1200, h: 560, scale: 1, set: false }, memory = new Map(), prev = new Map()
-  let bits = [], words = [], rings = [], loot = new Map(), t = 0, me = null, world = null, sharp = 1, shake = 0, cw = 0, ch = 0, lit = 0, looked = { x: 0, y: 0 }
+  let bits = [], words = [], rings = [], loot = new Map(), met = new Map(), t = 0, me = null, world = null, sharp = 1, shake = 0, cw = 0, ch = 0, lit = 0, looked = { x: 0, y: 0 }
 
   const recall = (f) => { let a = memory.get(f.id); if (!a) { a = { stride: 0, squash: 0, vsq: 0, kick: 0, flash: 0, wince: 0, happy: 0, blink: 0, cross: 0, crank: 0, odd: Math.abs(f.id.charCodeAt(0) * 1.7) % 6, next: 1 + (f.id.charCodeAt(0) % 5) * 0.7, bar: 1, pop: 0 }; memory.set(f.id, a) } return a }
-  function reset(w, id) { world = w; me = id; memory.clear(); prev.clear(); bits = []; words = []; rings = []; loot.clear(); cam.set = false; pics.clear(); shake = 0 }
+  function reset(w, id) { world = w; me = id; memory.clear(); prev.clear(); bits = []; words = []; rings = []; loot.clear(); met.clear(); cam.set = false; pics.clear(); shake = 0 }
   function bit(o) { if (bits.length < 240) bits.push({ vx: 0, vy: 0, g: 0, life: 0.4, age: 0, r: 4, kind: 'spark', c: '#fff', spin: 0, a: 0, drag: 0, ...o }) }
   const R = (n) => (Math.random() - 0.5) * 2 * n
   const sparks = (x, y, n, c, v = 300, nx = 0, ny = 0) => { for (let i = 0; i < n; i++) bit({ x, y, vx: R(v) + nx * v, vy: R(v) + ny * v, life: 0.16 + Math.random() * 0.2, c, r: 2 + Math.random() * 2, g: 500 }) }
@@ -57,7 +58,7 @@ export function createScene(view, { calm = false } = {}) {
           smoke(e.x, e.y, 7, 0, 150, 16); bit({ kind: 'flash', x: e.x, y: e.y, r: 58, life: 0.09 }); rings.push({ x: e.x, y: e.y, r: 16, to: 92, age: 0, life: 0.28, c: '#fff3b0', w: 9 })
         }
         const by = fighter(w, e.by); if (by) { recall(by).happy = 1.1; loot.set(by.id, { x: e.x, y: e.y }) }
-        if (e.by === me && !mine) { word(e.revenge ? 'PAYBACK' : 'BEATEN', e.x, e.y - 56, { c: '#ffe45c', size: 30, life: 1, vy: -46 }); if (!calm) shake = Math.min(6, shake + 3.5) }
+        if (e.by === me && !mine) { word(e.revenge ? 'PAYBACK!' : `GOT ${f.name.toUpperCase()}!`, e.x, e.y - 84, { c: '#ffe45c', size: 30, life: 1, vy: -46 }); if (!calm) shake = Math.min(6, shake + 3.5) }
       } else if (!near) { continue }
       else if (e.k === 'burst' && e.r < 80) { rings.push({ x: e.x, y: e.y, r: e.r * 0.4, to: e.r, age: 0, life: 0.14, c: '#ffd27a', w: 3 }); sparks(e.x, e.y, 3, '#ffe9b0', 240) }
       else if (e.k === 'burst') { const k = e.r / 110; bit({ kind: 'flash', x: e.x, y: e.y, r: e.r * 0.75, life: 0.07 }); rings.push({ x: e.x, y: e.y, r: e.r * 0.3, to: e.r, age: 0, life: 0.2, c: '#ffd27a', w: 8 * k + 3 }); smoke(e.x, e.y, Math.ceil(5 * k), 2, 170 * k, 17 * k); smoke(e.x, e.y, Math.ceil(4 * k), 1, 120 * k, 20 * k); if (e.r > 90 && !calm) shake = Math.min(5, shake + 1.6) }
@@ -74,7 +75,8 @@ export function createScene(view, { calm = false } = {}) {
       else if (e.k === 'dip') { for (let i = 0; i < 12; i++) bit({ kind: 'blob', x: e.x + R(16), y: e.y, vx: R(190), vy: -200 - Math.random() * 420, g: 1300, life: 0.7, r: 4 + Math.random() * 6, c: i % 2 ? '#ffd04a' : '#ff8a2a' }); rings.push({ x: e.x, y: e.y, r: 14, to: 70, age: 0, life: 0.25, c: '#fff3a0', w: 7 }) }
       else if (e.k === 'plop') bit({ kind: 'blob', x: e.x, y: e.y, vx: R(40), vy: -200, g: 1300, life: 0.4, r: 4, c: '#ffd04a' })
       else if (e.k === 'spawn') { a.vsq = 3; a.bar = 1; rings.push({ x: e.x, y: e.y, r: 70, to: 14, age: 0, life: 0.25, c: '#7ff0ff', w: 6 }) }
-      else if (e.k === 'bolt') { a.happy = 0.9; a.vsq = 2.5; const c = PART_TONE[PARTS[e.part].side]; rings.push({ x: f.x, y: f.y, r: 14, to: 64, age: 0, life: 0.3, c, w: 7 }); sparks(f.x, f.y, 9, c, 330); if (Math.abs(e.x - f.x) < 200) bit({ kind: 'home', part: e.part, x: e.x, y: e.y, to: f, life: 0.16, r: 1 }) }
+      else if (e.k === 'bolt') { a.happy = 0.9; a.vsq = 2.5; const c = PART_TONE[PARTS[e.part].side]; rings.push({ x: f.x, y: f.y, r: 14, to: e.form ? 150 : 64, age: 0, life: e.form ? 0.5 : 0.3, c: e.form ? '#ffd23f' : c, w: e.form ? 12 : 7 }); if (e.form) { sparks(f.x, f.y, 18, '#ffd23f', 460); if (!mine) word(FORMS[e.part][0], f.x, f.y - 60, { c: '#ffd23f', size: 20, life: 1.1 }) } sparks(f.x, f.y, 9, c, 330); if (Math.abs(e.x - f.x) < 200) bit({ kind: 'home', part: e.part, x: e.x, y: e.y, to: f, life: 0.16, r: 1 }) }
+      else if (e.k === 'crown') { rings.push({ x: e.x, y: e.y, r: 14, to: 80, age: 0, life: 0.35, c: '#ffd23f', w: 8 }); sparks(e.x, e.y - 30, 10, '#ffd23f', 300); if (!mine) word('crown', e.x, e.y - 60, { c: '#ffd23f', size: 18 }) }
       else if (e.k === 'drop') { rings.push({ x: e.x, y: e.y, r: 90, to: 20, age: 0, life: 0.7, c: '#7ff0ff', w: 5 }) }
       else if (e.k === 'spare' && mine) { rings.push({ x: f.x, y: f.y, r: 20, to: 110, age: 0, life: 0.4, c: '#7dffb8', w: 9 }); sparks(f.x, f.y, 14, '#7dffb8', 420) }
       else if (e.k === 'shed') bit({ kind: 'part', part: e.part, x: e.x, y: e.y - 10, vx: R(120), vy: -330, g: 1200, life: 1, r: 1, spin: R(8) })
@@ -151,21 +153,9 @@ export function createScene(view, { calm = false } = {}) {
     for (const i of w.items) if (shown(i.x, i.y, 80)) {
       const y = i.y - (i.still ? 6 + Math.sin(t * 3.4 + i.id) * 4 : 0), blink = i.life < 3 && t * 8 % 2 < 1; if (blink) continue
       if (i.chute) put(g, things.chute, i.x, y - 48)
-      if (i.kind === 'gun') { halo(i.x, y, '#fff', 0.2); g.save(); g.translate(i.x - 6, y); g.scale(1.15, 1.15); put(g, robots.guns[i.type]); g.restore() }
+      if (i.kind === 'gun') { halo(i.x, y, '#fff6d0', 0.42); g.save(); g.translate(i.x - 6, y); g.scale(1.15, 1.15); put(g, robots.guns[i.type]); g.restore() }
       else if (i.kind === 'part') capsule(i.x, y, i.type, 1)
-      else { halo(i.x, y, '#7dffb8', 0.25); put(g, things.oil, i.x, y) }
-    }
-    for (const q of w.offers) if (q.to === id && focus && up(focus)) {
-      // They fly out of the beaten robot, float along beside you, settle when you slow down, and light up when ready.
-      const left = CAN.choose - q.age, bob = Math.sin(t * 5) * 3, fly = Math.min(1, q.age / 0.35), from = loot.get(id), ready = q.set && q.arm <= 0, hx = q.set ? q.ax : focus.sx, hy = q.set ? q.ay : focus.sy
-      for (const n of [0, 1]) {
-        const ex = hx + (n ? q.rx || 88 : q.lx || -88), ey = hy - 6 + bob, u = 1 - (1 - fly) ** 3, x = from && u < 1 ? from.x + (ex - from.x) * u : ex, y = from && u < 1 ? from.y + (ey - from.y) * u - Math.sin(u * 3.1) * 50 : ey, p = PARTS[q.parts[n]]
-        g.globalAlpha = q.set ? 1 : 0.8; capsule(x, y, q.parts[n], (0.5 + 0.5 * u) * (ready ? left < 2 ? 1.05 + Math.sin(t * 14) * 0.06 : 1.05 : 0.9)); g.globalAlpha = 1
-        if (q.set && !ready) { g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 26, -1.57, -1.57 + 6.28 * (1 - q.arm / CAN.arm)); g.stroke() }
-        if (u < 1) continue
-        label(p.name, x, y - 48, 15, '#fff'); label(p.hint, x, y - 33, 13, PART_TONE[p.side]); if (!ready) continue
-        const d = n ? 1 : -1; g.fillStyle = '#fff'; for (const j of [0, 1]) { g.globalAlpha = (Math.sin(t * 9 - j * 1.4) + 1) / 2; g.beginPath(); g.moveTo(q.ax + d * (30 + j * 11), y - 7); g.lineTo(q.ax + d * (38 + j * 11), y); g.lineTo(q.ax + d * (30 + j * 11), y + 7); g.fill() } g.globalAlpha = 1
-      }
+      else { halo(i.x, y, '#7dffb8', 0.45); put(g, things.oil, i.x, y) }
     }
 
     // ---- robots ----
@@ -195,9 +185,23 @@ export function createScene(view, { calm = false } = {}) {
       }
     }
     drawBits(dt)
+    if (w.rising > 0) warn(w, L, RR, T, B)
     meltFront(w, L, RR, B, dt)
     for (const f of w.fighters) if (up(f) && shown(f.x, f.y, 60)) bar(f, recall(f), w, id, dt)
     drawWords(dt)
+    for (const q of w.offers) if (q.to === id && focus && up(focus)) {
+      // They fly out of the beaten robot, float along beside you, settle when you slow down, and light up when ready.
+      const left = CAN.choose - q.age, bob = Math.sin(t * 5) * 3, fly = Math.min(1, q.age / 0.35), from = loot.get(id), ready = q.set && q.arm <= 0, hx = q.set ? q.ax : focus.sx, hy = q.set ? q.ay : focus.sy
+      for (const n of [0, 1]) {
+        const ex = hx + (n ? q.rx || 88 : q.lx || -88), ey = hy - 6 + bob, u = 1 - (1 - fly) ** 3, x = from && u < 1 ? from.x + (ex - from.x) * u : ex, y = from && u < 1 ? from.y + (ey - from.y) * u - Math.sin(u * 3.1) * 50 : ey, p = PARTS[q.parts[n]]
+        g.globalAlpha = q.set ? 1 : 0.8; capsule(x, y, q.parts[n], (0.5 + 0.5 * u) * (ready ? left < 2 ? 1.05 + Math.sin(t * 14) * 0.06 : 1.05 : 0.9)); g.globalAlpha = 1
+        if (q.set && !ready) { g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 26, -1.57, -1.57 + 6.28 * (1 - q.arm / CAN.arm)); g.stroke() }
+        if (u < 1) continue
+        label(p.name, x, y - 48, 15, '#fff'); label(p.hint, x, y - 33, 13, PART_TONE[p.side]); if (!ready) continue
+        g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.globalAlpha = 0.8; g.beginPath(); g.arc(x, y, 27, -1.57, -1.57 + 6.28 * Math.max(0, left / CAN.choose)); g.stroke(); g.globalAlpha = 1
+        const d = n ? 1 : -1; g.fillStyle = '#fff'; for (const j of [0, 1]) { g.globalAlpha = (Math.sin(t * 9 - j * 1.4) + 1) / 2; g.beginPath(); g.moveTo(q.ax + d * (30 + j * 11), y - 7); g.lineTo(q.ax + d * (38 + j * 11), y); g.lineTo(q.ax + d * (30 + j * 11), y + 7); g.fill() } g.globalAlpha = 1
+      }
+    }
     if (w.phase === 'count' && me && focus) { const y = focus.sy - 74 + Math.sin(t * 7) * 5; label('You', focus.sx, y, 24, MINE); poly(g, [[focus.sx - 11, y + 15], [focus.sx + 11, y + 15], [focus.sx, y + 28]], MINE, 3) }
     // ---- edge marks: who is just off the screen, and which way ----
     if (o.marks !== false && focus && up(focus) && w.phase === 'play') marks(w, focus)
@@ -224,11 +228,15 @@ export function createScene(view, { calm = false } = {}) {
   // Health, and whose it is. Yours is always shown; theirs once hurt.
   function bar(f, a, w, id, dt) {
     const k = kit(f), now = f.hp / k.hp, own = f.id === id, x = f.sx, y = f.sy - (k.n.fuse || k.n.wire ? 56 : 46); a.bar = a.bar < now ? now : a.bar + (now - a.bar) * Math.min(1, dt * 5)
-    const mate = w.crews && !own && f.team === fighter(w, id)?.team, c = own ? '#7dffb8' : w.crews ? CREWS[f.team % 3].color : '#ff6b81', W = own ? 54 : 44
+    const mate = w.crews && !own && f.team === fighter(w, id)?.team, c = own ? (now < 0.35 && t * 5 % 2 < 1 ? '#fff' : '#7dffb8') : w.crews ? CREWS[f.team % 3].color : '#ff6b81', W = own ? 54 : 44
     if (w.crews) mark(x - W / 2 - 9, y, CREWS[f.team % 3])
-    if (!own && now > 0.99 && !w.crews) { if (f.hurt > 6) return label(f.name, x, y, 13, '#e6e2ff', 0.75) }
-    g.fillStyle = INK; g.beginPath(); g.roundRect(x - W / 2 - 2, y - 5, W + 4, 10, 4); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - W / 2, y - 3, W * clamp(a.bar, 0, 1), 6); g.fillStyle = own && now < 0.35 ? '#ff5a5f' : c; g.fillRect(x - W / 2, y - 3, W * clamp(now, 0, 1), 6)
-    if (!own && id === me && fighter(w, me)?.nemesis === f.id) { g.save(); g.translate(x, y - 14 + Math.sin(t * 4) * 1.5); poly(g, [[-10, 6], [-12, -6], [-5, 0], [0, -9], [5, 0], [12, -6], [10, 6]], '#ffd23f', 2.4); g.restore() } // who beat you last wears a crown
+    // The first time a rival comes near, it is introduced
+    if (!own && f.bot && id === me && w.phase === 'play') { let s = met.get(f.id); if (s === undefined && Math.abs(f.sx - cam.x) < cam.w * 0.42 && Math.abs(f.sy - cam.y) < cam.h * 0.42) met.set(f.id, s = t); if (s !== undefined && t - s < 2.4) { label(f.name, x, y - 28, 16, '#fff', 1); label(RIVALS[f.bot].line, x, y - 13, 12, '#ffe9b0', 0.95) } }
+    if (!own && now > 0.99 && !w.crews && w.crown !== f.id) { if (f.hurt > 6 && !(t - (met.get(f.id) ?? -9) < 2.4)) return label(f.name, x, y, 13, '#e6e2ff', 0.75) }
+    g.fillStyle = INK; g.beginPath(); g.roundRect(x - W / 2 - 2, y - 5, W + 4, 10, 4); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - W / 2, y - 3, W * clamp(a.bar, 0, 1), 6); g.fillStyle = c; g.fillRect(x - W / 2, y - 3, W * clamp(now, 0, 1), 6)
+    if (!own && id === me && fighter(w, me)?.nemesis === f.id) { g.save(); g.translate(x, y - 14 + Math.sin(t * 4) * 1.5); g.strokeStyle = INK; for (const [c, W] of [[INK, 7], ['#ff4f7b', 3]]) { g.strokeStyle = c; g.lineWidth = W; g.beginPath(); for (const q of [0, 1, 2, 3]) { const a = q * Math.PI / 2, u = Math.cos(a), v = Math.sin(a); g.moveTo(u * 3 - v * 8, v * 3 + u * 8); g.quadraticCurveTo(u * 3 - v * 3, v * 3 + u * 3, u * 8 - v * 3, v * 8 + u * 3) } g.stroke() } g.restore() } // who beat you last: an angry mark
+    if (w.crown === f.id && !f.out) { g.save(); g.translate(x, y - (own ? 14 : 15) + Math.sin(t * 4) * 1.5); poly(g, [[-13, 7], [-15, -7], [-6, 0], [0, -11], [6, 0], [15, -7], [13, 7]], '#ffd23f', 2.6); g.restore() }
+    else if (own) poly(g, [[x - 6, y - 15], [x + 6, y - 15], [x, y - 8]], MINE, 2)
     if (own) { // the tank and the dashes, right where you look
       if (f.fuel < 0.995) { g.fillStyle = INK; g.fillRect(x - W / 2 - 2, y + 6, W + 4, 6); g.fillStyle = f.fuel < 0.25 ? '#ff8a2a' : '#7ff0ff'; g.fillRect(x - W / 2, y + 7, W * f.fuel, 4) }
       if (f.wind > 0) label('...', x, y - 14, 18, '#ff6fa8')
@@ -278,6 +286,12 @@ export function createScene(view, { calm = false } = {}) {
     rings = rings.filter((r) => { r.age += dt; const k = r.age / r.life; if (k >= 1) return false; g.globalAlpha = 1 - k * k; g.strokeStyle = r.c; g.lineWidth = r.w * (1 - k) + 1; g.beginPath(); g.arc(r.x, r.y, r.r + (r.to - r.r) * (1 - (1 - k) ** 2), 0, 7); g.stroke(); g.globalAlpha = 1; return true })
   }
   function drawWords(dt) { words = words.filter((w) => { w.age += dt; if (w.age > w.life) return false; w.y += w.vy * dt * (1 - w.age / w.life); const pop = w.age < 0.08 ? 0.6 + w.age * 7.500 : 1; g.save(); g.translate(w.x, w.y); g.scale(pop, pop); label(w.text, 0, 0, Math.round(w.size / 3) * 3, w.c, Math.min(1, (w.life - w.age) * 5)); g.restore(); return true }) }
+  // Before the melt climbs, red light sweeps the walls and a line shows how high it will come.
+  function warn(w, L, RR, T, B) {
+    const soon = w.rising > RULES.rise, y = meltAfter(w.surge)
+    if (soon && !calm) { const s = (Math.sin(t * 7) + 1) / 2, k = g.createLinearGradient(L, 0, RR, 0), at = (t * 0.8) % 1; k.addColorStop(0, 'rgba(255,50,40,0)'); k.addColorStop(Math.max(0.01, Math.min(0.98, at)), `rgba(255,60,40,${0.16 + 0.12 * s})`); k.addColorStop(1, 'rgba(255,50,40,0)'); g.fillStyle = k; g.fillRect(L, T, RR - L, B - T) }
+    if (y > T && y < B) { g.strokeStyle = '#ffd04a'; g.lineWidth = 4; g.globalAlpha = 0.55 + 0.4 * Math.sin(t * 9); g.setLineDash([22, 14]); g.lineDashOffset = -t * 60; g.beginPath(); g.moveTo(L, y); g.lineTo(RR, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; for (let x = Math.ceil(L / 840) * 840; x < RR; x += 840) label('melt comes up to here', x, y - 14, 13, '#ffd04a') }
+  }
   function meltFront(w, L, RR, B, dt) {
     const y = w.melt; if (y > B + 160) return
     g.globalAlpha = w.rising > 0 ? 0.9 : 0.62; g.drawImage(steamGrad, L, y - 170, RR - L, 172); g.globalAlpha = 1
@@ -289,6 +303,7 @@ export function createScene(view, { calm = false } = {}) {
     if (Math.random() < dt * (w.rising > 0 ? 26 : 9)) bit({ kind: 'blob', x: L + Math.random() * (RR - L), y: y + 2, vx: R(30), vy: -60 - Math.random() * 190, g: 420, life: 0.8, r: 2 + Math.random() * 4, c: Math.random() < 0.5 ? '#ffd04a' : '#ff8a2a' })
   }
   return {
+    party(w, id) { for (const f of w.fighters) if (id ? f.id === id : !f.out) for (let i = 0; i < 60; i++) bit({ kind: 'chunk', x: f.x + R(60), y: f.y - 30, vx: R(420), vy: -260 - Math.random() * 520, g: 620, life: 1.6 + Math.random() * 1.2, r: 6 + Math.random() * 6, c: ['#ffd23f', '#7dffb8', '#7ff0ff', '#ff6fa8', '#fff'][i % 5], spin: R(14) }) },
     cam, before, after, draw, reset, resize, robots, looks: LOOKS,
     toScreen: (x, y) => [((x - cam.x) * cam.scale + cw / 2) * (cam.css || 1), ((y - cam.y) * cam.scale + ch / 2) * (cam.css || 1)],
     calmer(v) { calm = v }, get sharp() { return sharp }, soften(v) { sharp = v; resize() },

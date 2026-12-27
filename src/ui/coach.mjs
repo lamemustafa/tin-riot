@@ -13,7 +13,7 @@ export function createCoach(level, touch) {
       const offer = w.offers.find((q) => q.to === f.id && q.set)
       let line = ''
       if (offer && offers < 3) line = 'Your prize. Step <b>left</b> or <b>right</b> to bolt one on'
-      else if (level < 2 && w.rising > 0 && w.melt - f.y < 330) line = 'The melt is coming. <b>Go up!</b>'
+      else if (level < 2 && w.rising > 0 && w.rising < 5 && w.melt - f.y < 260) line = 'The melt is coming. <b>Go up!</b>'
       else if (level < 1) line = did.fire < 0.8 && w.time > 4 ? T.fire : did.run < 0.7 || did.jump < 0.3 ? T.run : did.fire < 0.8 ? T.fire : w.time > 16 && did.dash < 0.1 ? T.dash : ''
       else if (level < 2) line = w.time > 5 && did.dash < 0.1 && w.time < 20 ? T.dash : w.time > 20 && did.plate < 1 && w.time < 42 ? T.plate : w.time > 42 && did.drop < 0.1 && f.on && w.time < 60 ? T.drop : ''
       if (line !== last) { if (last.startsWith('Your prize')) offers++; if (last && !line) wait = 0.8; last = line; since = 0 }

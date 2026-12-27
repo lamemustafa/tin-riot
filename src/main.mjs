@@ -1,4 +1,4 @@
-import { RULES, STEP } from './sim/config.mjs'
+import { RULES, STEP, TWIST_IDS } from './sim/config.mjs'
 import { clear, heap } from './sim/heap.mjs'
 import { fighter, foes, standings, up } from './sim/world.mjs'
 import { createScene } from './render/scene.mjs'
@@ -8,7 +8,7 @@ import { createInput } from './ui/input.mjs'
 import { createHud } from './ui/hud.mjs'
 import { coat, createMenu } from './ui/menu.mjs'
 import { createCoach } from './ui/coach.mjs'
-import { daySeed, record, save, saved, today } from './ui/save.mjs'
+import { daySeed, record, save, saved, today, twistOf } from './ui/save.mjs'
 import { lineup } from './game/lineup.mjs'
 import { createLocal } from './game/local.mjs'
 import { RANK, createTally } from './game/tally.mjs'
@@ -56,10 +56,12 @@ function begin(next) {
 function solo() {
   kind = saved.mode; day = kind === 'daily' ? today() : null
   const s = day ? daySeed(day) : seed(), crews = kind === 'crews'
-  begin(createLocal({ players: lineup(people(), { crews }), seed: s, heat: day ? 5 : saved.taught ? saved.heat : 0, crews }))
+  // An odd rule: always in Today, and now and then once somebody knows the usual ones
+  const twist = day ? twistOf(day) : saved.matches >= 4 && Math.random() < 0.34 ? TWIST_IDS[Math.floor(Math.random() * TWIST_IDS.length)] : null
+  begin(createLocal({ players: lineup(people(), { crews }), seed: s, heat: day ? 5 : saved.taught ? saved.heat : 0, crews, twist }))
 }
 function pause() { if (mode !== 'match' || ending) return; paused = match.solo; stage.light(false); input.active(false); menu.pause(!match.solo); if (paused) { sound.thrust(0); sound.heat(0); sound.mood('menu') } }
-function resume() { paused = false; stage.light(true); menu.hide(); input.active(true); last = performance.now() }
+function resume() { paused = false; stage.light(true); menu.hide(); input.active(!match.mine?.out); last = performance.now() }
 // The last screen, drawn again when a friend asks for another match or leaves
 function ended() { if (!match.solo) { result.wait = together.wait; result.note = together.wish; result.stay = together.stay } menu.over(result) }
 function finish() {
@@ -68,7 +70,7 @@ function finish() {
   if (coach) saved.taught++
   save(); stage.light(false); hudBox.classList.remove('on'); stop.classList.remove('on'); input.arrange(false); input.active(false); coach = null; ending = 0; sound.thrust(0); sound.heat(0)
   watch = match.mine.lastBy && up(fighter(match.world, match.mine.lastBy)) ? match.mine.lastBy : null
-  result = r; ended(); sound.mood('over'); sound.play(r.won ? 'won' : 'lost', { gain: 0.8 })
+  result = r; ended(); sound.mood('over'); if (match.world.phase !== 'over') sound.play('lost', { gain: 0.8 })
 }
 // Out, but my crew is not: stay and watch, because they can still win it for all of us.
 const crewOf = () => { const f = match.mine, w = match.world; return f && w.crews ? w.fighters.filter((q) => q.team === f.team && !q.out) : [] }
@@ -81,8 +83,8 @@ function set(k) {
   if (k === 'calm') scene.calmer(saved.calm || still); else if (k === 'upright') { stage.fit(); if (document.fullscreenElement) stage.fill() } else if (k === 'buzz') { if (saved.buzz) navigator.vibrate?.(20) } else input.layout()
 }
 async function tell() {
-  const d = saved.daily; if (!d) return
-  const text = `Tin Riot, tower of ${d.day}: ${RANK(d.place)} of ${RULES.robots}, ${d.kos} beaten. Same tower for you:`, url = location.origin + location.pathname
+  const d = saved.daily; if (!d || globalThis.riotAlone) return
+  const text = `Tin Riot, tower of ${d.day}: ${RANK(d.place)} of ${RULES.robots}, ${d.kos} beaten${saved.days > 1 ? `, ${saved.days} days in a row` : ''}. Same tower for you:`, url = location.origin + location.pathname
   try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Tin Riot', text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); const b = document.querySelector('[data-do="tell"]'); if (b) b.textContent = 'Copied' } } catch {}
 }
 const go = {
@@ -114,13 +116,15 @@ function heard(list) {
   hud.events(w, list); tally.events(w, list)
   for (const e of list) {
     if (e.k === 'beat' && e.by === me && e.id !== me) { if (match.solo) freeze = 0.075; buzz([18, 40, 26]) }
-    if (e.k === 'beat' && e.id === me) { buzz(60); if (match.solo) { slow = 0.5; slowTo = 0.35 } if (!e.back && !ending && w.phase !== 'over') { input.active(false); if (crewOf().length) { mate = crewOf()[0].id; hud.announce('Your crew fights on', 'If they win, you win', '', 2.2, 4) } else { ending = match.solo ? 1.5 : 1.2; stop.classList.remove('on') } } }
+    if (e.k === 'beat' && e.id === me) { buzz(60); if (match.solo) { slow = 0.5; slowTo = 0.35 } }
     if (e.k === 'hit' && e.by === me && e.id !== me && e.n >= 40 && match.solo) freeze = Math.max(freeze, 0.04)
     if (e.k === 'hit' && e.id === me) buzz(e.n > 25 ? 28 : 10)
     if (e.k === 'bolt' && e.id === me) buzz(16)
     if (e.k === 'spare' && e.id === me) { buzz([20, 50, 20, 50, 40]); sound.play('spare') }
-    if (e.k === 'over' && !ending) { const won = w.crews ? crewOf().length > 0 : fighter(w, me) && !fighter(w, me).out; ending = 2.1; slow = 1; slowTo = 0.3; hud.announce(won ? (w.crews ? 'Your crew stands!' : 'Last one standing!') : 'Over!', '', 'gold', 2, 9); input.active(false); stop.classList.remove('on') }
+    if (e.k === 'over' && !ending) { const won = w.crews ? e.team === fighter(w, me)?.team : e.id === me; if (won) scene.party(w, w.crews ? null : me); ending = 2.1; slow = 1; slowTo = 0.3; hud.announce(won ? (w.crews ? 'Your crew stands!' : 'Last one standing!') : 'Over!', '', 'gold', 2, 9); input.active(false); stop.classList.remove('on') }
   }
+  // Out for good: watch the crew, or see the last screen. Asked every step, so a lost message cannot leave anybody standing.
+  if (match.mine?.out && !mate && !ending && w.phase !== 'over') { input.active(false); if (crewOf().length) { mate = crewOf()[0].id; hud.announce('Your crew fights on', 'If they win, you win', '', 2.2, 4) } else { ending = match.solo ? 1.5 : 1.2; stop.classList.remove('on') } }
   if (mate && !ending && w.phase !== 'over') { const crew = crewOf(); if (!crew.length) { ending = 1.4; stop.classList.remove('on') } else if (!crew.find((q) => q.id === mate)) mate = crew[0].id }
   const offer = w.offers.find((o) => o.to === me && o.set); if (offer && offer.id !== hadOffer) { hadOffer = offer.id; sound.play('offer') }
 }
@@ -149,7 +153,7 @@ function advance(real, unseen = false) {
   let turns = 0, o = null
   while (spare >= STEP && turns++ < 7) {
     spare -= STEP; o = null
-    if (mode === 'match' && match.mine) { o = input.read(STEP, scene.toScreen(match.mine.x, match.mine.y)); if (coach) hud.say(coach.read(w, match.mine, o, STEP)); else hud.say('') }
+    if (mode === 'match' && match.mine) { o = input.read(STEP, scene.toScreen(match.mine.x, match.mine.y)); if (mate) hud.say(`Watching <b>${fighter(w, mate)?.name.replace(/[<&]/g, '')}</b>`); else if (coach) hud.say(coach.read(w, match.mine, o, STEP)); else hud.say('') }
     scene.before(w); heard(match.tick(o))
   }
   if (turns >= 7) spare = 0
@@ -159,7 +163,7 @@ function advance(real, unseen = false) {
     if (mode === 'home' && w.phase === 'over' && (hush -= real) < -2) { hush = 0; return home(menu.screen !== 'home') }
   } else {
     if (match.silent > 75 && !ending && (hush -= real) < 0) { hush = 2; hud.announce('Waiting for the other phone', '', '', 1.9, 1) }
-    hud.update(w, real); const f = match.mine
+    hudBox.classList.toggle('watching', !!mate); hud.update(w, real); const f = match.mine
     sound.thrust(f && up(f) && w.phase === 'play' && f.jet ? 1 : 0, f ? 1 - f.fuel : 0)
     sound.heat(f && w.phase === 'play' ? Math.max(0, 1 - Math.max(0, w.melt - f.y - 60) / 420) : 0)
     if (w.phase === 'play') { const few = standings(w).filter((q) => !q.out).length; sound.mood(w.surge >= RULES.rebuilt ? 'hot' : 'play', few <= 3 ? 1.06 : 1) }
@@ -170,5 +174,5 @@ function advance(real, unseen = false) {
 home(); together.arrive(location.hash); last = performance.now(); requestAnimationFrame(frame)
 setTimeout(() => { $('wait').classList.add('gone'); setTimeout(() => $('wait').remove(), 500) }, 60)
 // Opens without a connection next time. Not while developing, where an old copy would only confuse.
-if (location.protocol === 'https:' || new URLSearchParams(location.search).has('offline')) navigator.serviceWorker?.register('offline.js').catch(() => {})
+if (location.protocol === 'https:' || new URLSearchParams(location.search).has('offline')) try { navigator.serviceWorker?.register('offline.js').catch(() => {}) } catch {}
 if (location.hostname === '127.0.0.1' || location.hostname === 'localhost' || new URLSearchParams(location.search).has('look')) window.riot = { get match() { return match }, get mode() { return mode }, scene, input, stage, sound, saved, advance, menu, together, pace }

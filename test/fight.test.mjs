@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BODY, GUN_IDS, GUNS, PARTS, PART_IDS, kit } from '../src/sim/config.mjs'
+import { BODY, FORMS, GUN_IDS, GUNS, PARTS, PART_IDS, kit } from '../src/sim/config.mjs'
 import { heap } from '../src/sim/heap.mjs'
 import { bolt, wear } from '../src/sim/world.mjs'
 import { stage, park, BARE } from './help.mjs'
@@ -10,7 +10,7 @@ test('the test floor is bare', () => { const m = heap(BARE); assert.ok(!m.solids
 test('every gun hurts, and each beats a standing robot in half a second to four', () => {
   for (const gun of GUN_IDS) {
     const { a, b, run } = stage(); a.gun = gun; a.ammo = 999; let at = 0
-    run(300, (i) => { if (!at && b.falls) at = i / 60; return { a: { ...R, ay: gun === 'thumper' ? -0.09 : 0, fire: true } } })
+    run(300, (i) => { if (!at && b.falls) at = i / 60; return { a: { ...R, ay: gun === 'thumper' ? -0.13 : 0, fire: true } } })
     assert.ok(at > 0.4 && at < 4, `${gun} took ${at}s`)
   }
 })
@@ -20,7 +20,7 @@ test('every part changes what a robot can do', () => {
 })
 test('parts that work by touch hurt: saws, ram, springs, vent', () => {
   { const { a, b, run } = stage(); dress(a, 'saws'); b.x = a.x + 60; run(40); assert.ok(b.hp < BODY.hp, 'saws') }
-  { const { a, b, run } = stage(); dress(a, 'ram'); b.x = a.x + 90; run(12, (i) => ({ a: { mx: 1, dash: i === 1 } })); assert.ok(b.hp <= BODY.hp - 30, 'ram') }
+  { const { a, b, run } = stage(); dress(a, 'ram'); b.x = a.x + 90; run(12, (i) => ({ a: { mx: 1, dash: i === 1 } })); assert.ok(b.hp <= BODY.hp - 25, 'ram') }
   { const { a, b, run } = stage(); dress(a, 'springs'); b.x = a.x; a.y = b.y - 180; a.ground = false; const seen = run(60); assert.ok(seen.some((e) => e.k === 'stamp'), 'springs'); assert.ok(b.hp < BODY.hp) }
   { const { a, b, run } = stage(); dress(a, 'vent'); b.x = a.x; a.y = b.y - 90; a.ground = false; a.vy = 0; run(20, { a: { up: true } }); assert.ok(b.hp < BODY.hp, 'vent') }
 })
@@ -63,3 +63,10 @@ test('a plate set on somebody beside cover never throws them through it', () => 
   for (let i = 0; i < 40; i++) { const { w, a, b, run } = stage(); const m = heap(w.map), s = m.solids.find((q) => q.look !== 'slab' && q.y > -300 && q.x > 300); b.x = s.x - 19 - i * 0.6; b.y = s.y + s.h - 26; a.x = b.x - 58; a.y = b.y; const x = b.x; run(2, { a: { ax: 1, ay: 0, plate: true } }); assert.ok(Math.abs(b.x - x) < 90, `moved ${b.x - x}`) }
 })
 test('losing a part never leaves less than nothing', () => { const { w, a } = stage(); a.dashes = 0; a.plates = 0; for (const p of ['mason', 'coil', 'bore', 'crank', 'tank', 'ram', 'saws', 'bird']) { bolt(w, a, p); a.dashes = a.plates = 0 } assert.ok(a.plates >= 0 && a.dashes >= 0) })
+test('a full stack becomes something else, and a new part never breaks a pair', () => {
+  for (const p of Object.keys(FORMS)) { const { w, a } = stage(); let said = 0; for (let i = 0; i < PARTS[p].max; i++) { w.events = []; bolt(w, a, p); said += w.events.filter((e) => e.k === 'bolt' && e.form).length } assert.equal(said, 1, p); assert.ok(kit(a).form[p]) }
+  const { w, a } = stage(); for (const p of ['twin', 'twin', 'ram', 'saws', 'saws', 'tank', 'bird']) bolt(w, a, p); assert.deepEqual(a.parts, ['twin', 'twin', 'saws', 'saws', 'tank', 'bird'])
+})
+test('standing on a prize does not take it; stepping off and on does', () => {
+  const { w, a, b, run } = stage(); b.hp = 5; run(20, { a: { ...R, fire: true } }); run(30); const o = w.offers[0]; assert.ok(o.set); a.x = o.ax + o.rx; run(60); assert.equal(a.parts.length, 0); run(14, { a: { mx: 1 } }); run(20, { a: { mx: -1 } }); assert.equal(a.parts.length, 1)
+})

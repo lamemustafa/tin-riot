@@ -8,8 +8,8 @@ const QUICK = new Set(['tapper', 'stitcher', 'splitter', 'needle', 'drumroll', '
 const lerp = (a, b, t) => a + (b - a) * t, arc = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t
 
 // The friend's phone. My own robot answers at once; everyone else is shown a moment late, so they always move smoothly.
-export function createGuest({ players, seed, crews, me = 'b', n = 0 }, link) {
-  const world = createWorld({ players, seed, crews }), ids = players.map((p) => p.id), map = heap(world.map), team = new Map(players.map((p) => [p.id, p.team]))
+export function createGuest({ players, seed, crews, twist, me = 'b', n = 0 }, link) {
+  const world = createWorld({ players, seed, crews, twist }), ids = players.map((p) => p.id), map = heap(world.map), team = new Map(players.map((p) => [p.id, p.team]))
   world.items = []; world.crates = []
   let pictures = [], newest = null, fresh = false, clock = 0, late = 3, sinceNews = 0, seq = 0, pending = [], pred = null, ox = 0, oy = 0, ghosts = [], waiting = [], heardTo = 0, mine = [], ghostId = 70000, stopped = false
   const lag = { gap: 0 }
@@ -66,7 +66,7 @@ export function createGuest({ players, seed, crews, me = 'b', n = 0 }, link) {
   function show() {
     let i = pictures.length - 1; while (i > 0 && pictures[i].tick > clock) i--
     const a = pictures[i], b = pictures[i + 1] || a, t = b === a ? 0 : Math.max(0, Math.min(1, (clock - a.tick) / (b.tick - a.tick)))
-    world.tick = a.tick; world.phase = a.phase; world.clock = a.clock; world.time = lerp(a.time, b.time, t); world.melt = lerp(a.melt, b.melt, t); world.surge = a.surge; world.rising = a.rising
+    world.tick = a.tick; world.phase = a.phase; world.clock = a.clock; world.time = lerp(a.time, b.time, t); world.melt = lerp(a.melt, b.melt, t); world.surge = a.surge; world.crown = a.crown; world.rising = a.rising
     for (const f of world.fighters) {
       const p = a.fighters.find((q) => q.id === f.id), q = b.fighters.find((r) => r.id === f.id); if (!p) continue
       Object.assign(f, p)

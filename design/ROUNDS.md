@@ -30,3 +30,28 @@ Rejected:
 - Making hiders visible to everybody: with the spare body, hiding no longer pays.
 - Punishing a trigger that is held down: it costs nothing today, but on a phone holding is what thumbs do.
 - A cap on how many of one part you can stack: big stacks are the best stories. The guns that broke it are capped by their numbers instead.
+
+## Round 2
+
+Red team: a bored veteran who measured how alike matches are, a first-time phone player with 38 new pictures, and a second attempt to break the code.
+
+| Found | What we did |
+| --- | --- |
+| The first 63 seconds could not remove anybody, so they carried little weight | A crown. The first robot to beat two wears it, whoever beats the owner takes it and is mended, and at the 4th siren it buys a spare body. It moves about seven times a match, and its owner at that siren goes on to win about a third of the time |
+| Builds were confetti: 8 to 14 parts passed through six slots and pairs fell off | A new part never pushes off a pair, half the prizes offer something you already wear, and a full stack becomes something with a name: 18 of them, from Pinball to Freight train |
+| Ten rivals behaved alike | Bruno charges, Wink stands off and stands still, Klaus keeps two storeys above the melt, Sizzle stays at its edge, Oona loots before she fights. Each is introduced by name the first time it comes near |
+| Every match had the same clock and the same roof | Three siren rhythms, four roofs, and storeys with a character: halls, mazes, spring rooms, attics |
+| Nothing left to earn after about 20 matches | Three badges for each of the ten robots, 18 stacks to find, and Today is one counted try under an odd rule, with a streak of days. Riot also draws an odd rule now and then |
+| Siren and win had no picture and no sound of their own | Red light sweeps the walls, a line shows how high the melt will come, tin confetti and music at the winning blow |
+| All storeys looked alike | Eight colours from rust to violet, and a painted number on the walls |
+| Labels of the prize were hidden behind robots | Drawn on top, with the time left as a ring. Standing on one does not take it; stepping onto it does |
+| The last two fought for ten seconds, often one-sided | Both are mended to 60% and a crate drops between them |
+| In a page that may not use storage, the game never started | Guarded |
+| Reconnecting after you were out left you standing in the match; a friend's phone could call a lost match a win | Both read the match itself now, not a message that can go missing |
+| A spare body used very late landed in the melt | It never lands below the melt |
+| Near an edge of the glass a drag was bent by up to 21 degrees | Lengthened, never bent |
+
+Rejected:
+- Choosing where to start: three seconds of countdown on a phone are for finding your thumbs. The rebuilds make a bad start cheap.
+- Removing robots before the 4th siren: being out after 20 seconds is what people disliked most in the older games. The crown gives those seconds a stake instead.
+- Flooding only half a storey: harder to read than a line on the wall, for little gain.

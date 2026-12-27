@@ -12,4 +12,4 @@ export function stage(more = {}, seed = BARE) {
 // Clears the floor of storey 0 around x, so that nothing is in the way.
 export function park(w, f, x) { f.x = x; f.y = -26; f.vx = f.vy = 0; f.ground = true }
 // This tower has nothing on its lowest floor between 1500 and 2300. A change to the builder may need another number.
-export const BARE = 2154
+export const BARE = 393

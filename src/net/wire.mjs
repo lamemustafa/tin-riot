@@ -3,7 +3,7 @@ import { wear } from '../sim/world.mjs'
 // The two messages phones trade during a match, packed small so they fit in one or two packets.
 //   thumbs    friend -> host, 60 a second: the last few inputs, so a lost packet costs nothing
 //   picture   host -> friend, 30 a second: the whole match as it stands, plus events until they are confirmed
-export const VERSION = 11
+export const VERSION = 12
 const KINDS = [...GUN_IDS, 'bird'], ITEMS = ['gun', 'part', 'oil'], TYPES = [...GUN_IDS, ...PART_IDS, 'oil'], PHASES = ['count', 'play', 'over'], NONE = 255
 const P = 6, V = 8, A = 10000
 // What the friend's phone needs exactly, to replay its own moves and land in the same place.
@@ -48,9 +48,9 @@ export function readThumbs(buffer) {
 const small = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * (Math.abs(v) < 7 ? 100 : 1)) / (Math.abs(v) < 7 ? 100 : 1) : v
 export function packPicture(world, who, ack, batches, n = 0) {
   const w = pen(), f = world.fighters, seat = (id) => { const i = f.findIndex((p) => p.id === id); return i < 0 ? NONE : i }
-  w.u8(PICTURE); w.u8(n); w.u32(world.tick); w.u32(ack); w.u8(PHASES.indexOf(world.phase)); w.f32(world.clock); w.f32(world.time); w.f32(world.melt); w.u8(world.surge); w.f32(Math.max(0, world.rising)); w.u8(f.length)
+  w.u8(PICTURE); w.u8(n); w.u32(world.tick); w.u32(ack); w.u8(PHASES.indexOf(world.phase)); w.f32(world.clock); w.f32(world.time); w.f32(world.melt); w.u8(world.surge); w.f32(Math.max(0, world.rising)); w.u8(seat(world.crown)); w.u8(f.length)
   for (const p of f) {
-    w.i16(p.x * P); w.i16(p.y * P); w.i16(p.vx * V); w.i16(p.vy * V); w.i16(p.aim * A); w.u8(p.ground | p.jet << 1 | (p.dash > 0) << 2 | (p.face > 0) << 3 | p.out << 4 | (p.spare > 0) << 5 | !!p.earned << 6)
+    w.i16(p.x * P); w.i16(p.y * P); w.i16(p.vx * V); w.i16(p.vy * V); w.i16(p.aim * A); w.u8(p.ground | p.jet << 1 | (p.dash > 0) << 2 | (p.face > 0) << 3 | p.out << 4 | p.spare << 5 | !!p.earned << 7)
     w.u8(p.fuel * 250); w.u8(Math.ceil(p.hp)); w.u8(p.hurt * 25); w.u8(p.dead * 100); w.u8(p.safe * 100); w.u8(GUN_IDS.indexOf(p.gun)); w.u16(p.ammo === Infinity ? 65535 : p.ammo); w.u8(p.plates); w.u8(p.dashes); w.u8(p.wind * 200); w.u8(p.spin * 250)
     w.u8(p.parts.length); for (const q of p.parts) w.u8(PART_IDS.indexOf(q))
     w.u8(p.kos); w.u8(p.falls); w.u8(p.streak); w.u8(p.place); w.u8(p.dips); w.u16(p.dodges); w.u16(p.dealt); w.u8(seat(p.lastBy)); w.u8(seat(p.nemesis))
@@ -69,10 +69,10 @@ export function packPicture(world, who, ack, batches, n = 0) {
 }
 export function readPicture(buffer, ids) {
   const r = eye(buffer), id = (i) => ids[i] ?? null, must = (list, i) => { if (list[i] === undefined) throw new RangeError('unknown'); return list[i] }; r.u8()
-  const s = { n: r.u8(), tick: r.u32(), ack: r.u32(), phase: must(PHASES, r.u8()), clock: r.f32(), time: r.f32(), melt: r.f32(), surge: r.u8(), rising: r.f32(), fighters: [], shots: [], plates: [], items: [], crates: [], offers: [] }
+  const s = { n: r.u8(), tick: r.u32(), ack: r.u32(), phase: must(PHASES, r.u8()), clock: r.f32(), time: r.f32(), melt: r.f32(), surge: r.u8(), rising: r.f32(), crown: id(r.u8()), fighters: [], shots: [], plates: [], items: [], crates: [], offers: [] }
   for (let n = r.u8(), i = 0; i < n; i++) {
     const p = { id: id(i), x: r.i16() / P, y: r.i16() / P, vx: r.i16() / V, vy: r.i16() / V, aim: r.i16() / A }, b = r.u8()
-    Object.assign(p, { ground: !!(b & 1), jet: !!(b & 2), dash: b & 4 ? 0.1 : 0, face: b & 8 ? 1 : -1, out: !!(b & 16), spare: b & 32 ? 1 : 0, earned: !!(b & 64), fuel: r.u8() / 250, hp: r.u8(), hurt: r.u8() / 25, dead: r.u8() / 100, safe: r.u8() / 100, gun: must(GUN_IDS, r.u8()), ammo: r.u16() })
+    Object.assign(p, { ground: !!(b & 1), jet: !!(b & 2), dash: b & 4 ? 0.1 : 0, face: b & 8 ? 1 : -1, out: !!(b & 16), spare: b >> 5 & 3, earned: !!(b & 128), fuel: r.u8() / 250, hp: r.u8(), hurt: r.u8() / 25, dead: r.u8() / 100, safe: r.u8() / 100, gun: must(GUN_IDS, r.u8()), ammo: r.u16() })
     if (p.ammo === 65535) p.ammo = Infinity
     Object.assign(p, { plates: r.u8(), dashes: r.u8(), wind: r.u8() / 200, spin: r.u8() / 250, parts: [] })
     for (let k = r.u8(); k > 0; k--) p.parts.push(must(PART_IDS, r.u8())); wear(p)

@@ -32,13 +32,13 @@ export function createSound({ on = true, music = true } = {}) {
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {})
   }
-  function play(name, { gain = 1, rate = 1, pan = 0, gap = .028 } = {}) {
+  function play(name, { gain = 1, rate = 1, pan = 0, gap = .028, after = 0 } = {}) {
     const b = buffers.get(name); if (!b || !on || gain < .02 || live > 26 || ctx.state !== 'running') return
     const now = ctx.currentTime; if (now - (last.get(name) ?? -1) < gap) return
     last.set(name, now); live++
     const n = ctx.createBufferSource(), g = ctx.createGain(); n.buffer = b; n.playbackRate.value = rate; g.gain.value = gain
     n.connect(g); if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-.8, Math.min(.8, pan)); g.connect(p).connect(out) } else g.connect(out)
-    n.onended = () => { live--; g.disconnect() }; n.start()
+    n.onended = () => { live--; g.disconnect() }; n.start(now + after)
   }
   const wobble = (n = .07) => 1 + (Math.random() - .5) * 2 * n
   // What a player hears for each thing that happens. My own things are loud and dry; far things are quiet and to the side.
@@ -79,7 +79,13 @@ export function createSound({ on = true, music = true } = {}) {
         case 'spawn': there('spawn', x, y, mine ? 1 : .25); break
         case 'count': play('count', { rate: e.n === 1 ? 1.12 : 1 }); break
         case 'siren': case 'creep': play('siren', { gain: .8, rate: 1 + (e.n || 8) * .02 }); break
-        case 'last': play('last'); break
+        case 'last': play('last', { after: 1.7 }); break
+        case 'over': { const m = of(me); if (m) play((world.crews ? e.team === m.team : e.id === me) ? 'won' : 'lost', { gain: .8 }); break }
+        case 'crown': if (mine) play('crown', { after: .2 }); else if (e.from === me) play('empty', { gain: .8, rate: .7, after: .2 }); break
+        case 'supply': there('spawn', x, y, .7, .7); break
+        case 'shed': if (mine) play('crack', { gain: .5, rate: 1.4 }); break
+        case 'surge': play('surge', { gain: .6 }); break
+        case 'duel': play('last', { gain: .9, after: .3 }); break
         case 'go': play('go'); break
       }
     }
