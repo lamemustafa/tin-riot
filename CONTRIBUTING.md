@@ -1,6 +1,6 @@
 # Working together on Tin Riot
 
-Everything on `main` goes live to players within a few minutes. Send each change as a pull request.
+Each merge to `main` publishes `docs/` to [Cloudflare Pages](https://tin-riot.pages.dev/) and the [GitHub Pages mirror](https://lamemustafa.github.io/tin-riot/). Share the Cloudflare link with new players. Each address has its own local preferences and match record. Send each change as a pull request.
 
 ## Make a change
 

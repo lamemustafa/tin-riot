@@ -12,11 +12,17 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="lilita-one.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<dialog id="screen-help" aria-labelledby="tips-heading">
+  <h2 id="tips-heading">More room to play</h2>
+  <p>Full screen is unavailable in this tab. Turn your phone sideways to use the wider view.</p>
+  <p>On iPhone, open the link in Safari. For a view without browser bars, use Share → Add to Home Screen and open it as a web app.</p>
+  <form method="dialog"><button class="second">Got it</button></form>
+</dialog>
 <div id="stage">
 <canvas id="view" aria-label="The match"></canvas>
 <div id="hud" aria-live="off"></div>
 <div id="pad"></div>
-<button id="stop" type="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+<button id="stop" data-free type="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
 <div id="teach" aria-hidden="true"></div>
 <div id="menu"></div>
 <div id="wait"><b>Tin Riot</b><i></i></div>
