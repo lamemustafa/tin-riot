@@ -25,6 +25,7 @@ for (const [label, width, height] of shapes) {
   await page.evaluate(() => [...document.querySelectorAll('#menu button')].find((b) => /^play/i.test(b.textContent.trim())).click())
   await page.waitForTimeout(400); check('Play starts a match', await page.evaluate(() => riot.mode === 'match'))
   await shot('teach')
+  check('the two lesson cards do not cover each other', await page.evaluate(() => { const [a, b] = [...document.querySelectorAll('#teach div')].map((d) => [d.offsetLeft, d.offsetLeft + d.offsetWidth]).sort((p, q) => p[0] - q[0]); return a[1] <= b[0] }))
   await page.evaluate(() => { for (let i = 0; i < 200; i++) riot.advance(1 / 60, i % 20 > 0) })
   // two thumbs at once, sent as real pointer events with different ids
   const thumb = (type, id, x, y) => page.evaluate(([type, id, x, y]) => { const at = document.elementFromPoint(x, y) || document.body; (type === 'pointerdown' ? at : window).dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 })) }, [type, id, ...(turned ? [width - y, x] : [x, y])])

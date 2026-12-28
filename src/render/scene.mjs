@@ -6,12 +6,12 @@ import { shotFeedback } from './feedback.mjs'
 import { traceBank } from '../sim/world.mjs'
 import { MAPS } from '../sim/map.mjs'
 import { BODY, GUNS, POWERS } from '../sim/config.mjs'
-import { lean } from './view.mjs'
+import { follow } from './view.mjs'
 // Draws the match. It never changes the match: it reads positions and the list of things that just happened.
 const TINT = { popper: '#4ff0d8', rattler: '#ff9a3d', bellows: '#ff7a2e', longneck: '#ff5f8e', kettle: '#ffa060', magpie: '#b9a4ff', bomb: '#ff6a4a' }
 const tint = Object.fromEntries(Object.entries(TINT).map(([k, v]) => [k, rgb(v)]))
 const color = LOOKS.map((l) => rgb(l.base)), pale = LOOKS.map((l) => rgb(l.light))
-const GOLD = rgb('#ffd24a'), CREAM = rgb('#fff3d6'), SMOKE = rgb('#cfc4d8'), SOOT = rgb('#6b5f7c'), WHITE = [1, 1, 1], GREEN = [rgb('#8edb66'), rgb('#46a35c'), rgb('#d3f27c')]
+const GOLD = rgb('#ffd24a'), MINT = rgb('#7dffb8'), DANGER = rgb('#ff4a4a'), CREAM = rgb('#fff3d6'), SMOKE = rgb('#cfc4d8'), SOOT = rgb('#6b5f7c'), WHITE = [1, 1, 1], GREEN = [rgb('#8edb66'), rgb('#46a35c'), rgb('#d3f27c')]
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rnd = (a, b) => a + Math.random() * (b - a)
 const turnTo = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t
 const POINTS = 900
@@ -57,21 +57,23 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
       const x = e.x + Math.cos(e.a) * 9, y = e.y + Math.sin(e.a) * 9, s = e.gun === 'rattler' ? 0.5 : e.gun === 'popper' ? 0.5 : e.gun === 'magpie' ? 0.6 : 0.95
       add('muzzle', x, y, { life: 0.07, s0: s * rnd(0.85, 1.2) * (1 + e.level * 0.15), s1: s * 0.5, turn: e.a, tint: k, light: 0.55 }); add('muzzle', x, y, { life: 0.05, s0: s * 0.6, s1: s * 0.3, turn: e.a, light: 0.3 })
       flashAt(x, y, s * 1.7, k, 0.09)
-      if (e.gun !== 'popper' && e.gun !== 'kettle' && e.gun !== 'magpie') add('casing', e.x - Math.cos(e.a) * 20, e.y - Math.sin(e.a) * 20, { vx: -Math.cos(e.a) * 90 + rnd(-50, 50), vy: rnd(-260, -150), fall: 900, life: 0.8, spin: rnd(-20, 20), bounce: true, s0: e.gun === 'rattler' ? 0.8 : 1.25, s1: 0.8 })
+      if (e.gun !== 'popper' && e.gun !== 'kettle' && e.gun !== 'magpie') add('casing', e.x - Math.cos(e.a) * 20, e.y - Math.sin(e.a) * 20, { vx: -Math.cos(e.a) * 90 + rnd(-50, 50), vy: rnd(-260, -150), fall: 900, life: 0.45, spin: rnd(-20, 20), bounce: true, s0: e.gun === 'rattler' ? 0.8 : 1.25, s1: 0.8 })
       if (e.gun === 'bellows' || e.gun === 'longneck') { sparks(x, y, e.gun === 'bellows' ? 9 : 5, k, e.a, 620, 0.45); smoke(x, y, 3, 0.5) }
       if (e.gun === 'kettle') smoke(x, y, 3, 0.55)
     },
     hit(e, w) {
       const f = w.fighters.find((p) => p.id === e.id), a = f && anim(f), dir = Math.atan2(e.py || 0, e.px || 0)
-      if (a) { a.flash = calm ? 0.35 : 1; a.bar = 2.2; a.sv += 4; a.happy = 0; a.hurt = 0.3 }
+      if (a) { if (a.flash < 0.2) a.flash = calm ? 0.35 : 1; a.bar = 2.2; a.sv += 4; a.happy = 0; a.hurt = 0.3 }
       if (near(e.x, e.y)) {
         const k = tint[e.gun] || CREAM, n = clamp(e.n / 7, 2, 9)
-        sparks(e.x, e.y, n, k, dir, 460, 0.9); add('pow', e.x, e.y, { life: 0.09, s0: 0.25 + e.n / 110, s1: 0.5 + e.n / 90, turn: rnd(0, 6), light: 0.2 })
+        sparks(e.x, e.y, n, k, dir, 460, 0.9); const s = e.by === me || e.id === me ? 1 : 0.6; add('pow', e.x, e.y, { life: 0.07, s0: s * (0.16 + e.n / 130), s1: s * (0.32 + e.n / 100), turn: rnd(0, 6), light: 0.2 })
         for (let i = 0; i < n / 2.5; i++) add('chip', e.x, e.y, { vx: Math.cos(dir) * 130 + rnd(-140, 140), vy: rnd(-260, -40), fall: 1000, spin: rnd(-18, 18), life: rnd(0.4, 0.8), bounce: true, s0: rnd(0.6, 1), s1: 0.5, tint: f ? color[f.look] : CREAM })
       }
       if (e.by === me && e.id !== me) { const last = words.find((q) => q.id === e.id && q.age < 0.28); if (last) { last.n += e.n; last.age = 0; last.pop = 1 } else words.push({ id: e.id, n: e.n, x: e.x, y: e.y - 34, age: 0, pop: 1, side: rnd(-16, 16) }) }
     },
     beat(e, w) {
+      const winner = w.fighters.find((p) => p.id === e.by)
+      if (winner && winner.dead <= 0 && near(winner.x, winner.y)) { add('ring', winner.x, winner.y, { life: 0.4, s0: 1.3, s1: 0.4, tint: MINT, light: 0.8 }); for (let i = 0; i < (e.by === me ? 12 : 4); i++) add('spark', winner.x + rnd(-20, 20), winner.y + 18, { vy: rnd(-340, -140), turn: -1.57, life: rnd(0.3, 0.5), s0: 0.5, s1: 0.1, tint: MINT, light: 0.8 }) }
       const f = w.fighters.find((p) => p.id === e.id), look = f?.look ?? 0, k = color[look]
       add('ring', e.x, e.y, { life: 0.34, s0: 0.25, s1: 1.7, tint: pale[look], light: 0.7 }); flashAt(e.x, e.y, 3.2, k, 0.22); add('pow', e.x, e.y, { life: 0.12, s0: 0.9, s1: 1.9, turn: rnd(0, 6), light: 0.1 })
       const fly = (name, o = {}) => add(name, e.x + rnd(-9, 9), e.y + rnd(-14, 10), { vx: (e.px || 0) * 0.45 + rnd(-290, 290), vy: (e.py || 0) * 0.35 + rnd(-520, -120), fall: 1150, spin: rnd(-16, 16), life: rnd(1.1, 2), bounce: true, s0: 1, s1: 0.9, fade: 0.25, ...o })
@@ -122,39 +124,26 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
     cam.vw *= cam.pull; cam.vh *= cam.pull
   }
 
-  const STILL = { x: 0, y: 0, pull: 1 }
-  function follow(world, dt, t, at) {
-    const f = world.fighters.find((p) => p.id === (at ?? me)) || world.fighters[0]
-    const p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t)
-    const wide = cam.vw > cam.vh, reach = f.gun === 'longneck' ? 0.24 : 0.13
-    const g = f.dead > 0 ? STILL : lean(cam.vw / cam.pull, cam.vh / cam.pull, x, y, world.fighters.filter((o) => o.team !== f.team && o.dead <= 0))
-    if (wide) cam.pull = lerp(cam.pull, g.pull, 1 - Math.exp(-dt * 2.6)); else cam.pull = 1
-    let tx = x + g.x + Math.cos(f.aim) * cam.vw * reach + f.vx * 0.1, ty = y + g.y + Math.sin(f.aim) * Math.min(cam.vh, cam.vw) * reach + f.vy * 0.07 + (wide ? 0 : cam.vh * 0.06)
-    if (f.dead > 0) { tx = f.x; ty = f.y }
-    tx = clamp(tx, cam.vw / 2, map.w - cam.vw / 2); ty = clamp(ty, cam.vh / 2 - (wide ? 0 : 60), map.h - cam.vh / 2 + (wide ? 0 : cam.vh * 0.27)) // held upright, the floor stays above the thumbs
-    if (cam.vw > map.w) tx = map.w / 2
-    if (cam.vh > map.h + (wide ? 190 : 400)) ty = map.h / 2
-    if (!cam.set) { cam.x = tx; cam.y = ty; cam.set = true }
-    const k = 1 - Math.exp(-dt * 6.5); cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k)
-    // never let the followed robot leave the middle of the picture
-    cam.x = clamp(cam.x, x - cam.vw * 0.34, x + cam.vw * 0.34); cam.y = clamp(cam.y, y - cam.vh * 0.32, y + cam.vh * 0.32)
+  function look(world, dt, t, at) {
+    const f = world.fighters.find((p) => p.id === (at ?? me)) || world.fighters[0], p = prev.get(f.id) || f
+    follow(cam, f, lerp(p.x, f.x, t), lerp(p.y, f.y, t), world.fighters.filter((o) => o.team !== f.team && o.dead <= 0), map, dt)
   }
 
   function robot(world, f, t, dt) {
     const a = anim(f), p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t), L = f.look
     a.sv += (-a.squash * 260 - a.sv * 17) * dt; a.squash = clamp(a.squash + a.sv * dt, -0.32, 0.36)
     a.lean = lerp(a.lean, clamp(f.vx / 1500, -0.3, 0.3) + (f.jet ? f.face * 0.05 : 0), 1 - Math.exp(-dt * 12))
-    a.aim = turnTo(a.aim, f.aim, 1 - Math.exp(-dt * 32)); a.kick *= Math.exp(-dt * 13); a.flash = Math.max(0, a.flash - dt * 9); a.hurt = Math.max(0, (a.hurt || 0) - dt); a.happy = Math.max(0, a.happy - dt); a.bar = Math.max(0, a.bar - dt); a.ghost = Math.max(0, a.ghost - dt)
+    a.aim = turnTo(a.aim, f.aim, 1 - Math.exp(-dt * (f.id === me ? 75 : 32))); a.kick *= Math.exp(-dt * 13); a.flash = Math.max(0, a.flash - dt * 13); a.hurt = Math.max(0, (a.hurt || 0) - dt); a.happy = Math.max(0, a.happy - dt); a.bar = Math.max(0, a.bar - dt); a.ghost = Math.max(0, a.ghost - dt)
     a.blink -= dt; if (a.blink < -0.13) a.blink = rnd(1.6, 5)
     if (f.ground) a.phase += Math.abs(f.vx) * dt * 0.052
     if (f.dead > 0) return
     rustle(x, y + 20, 34, Math.min(1, Math.abs(f.vx) / 345) * dt * 14)
     const face = Math.cos(a.aim) < -0.02 ? -1 : Math.cos(a.aim) > 0.02 ? 1 : a.face; a.face = face
     const running = f.ground && Math.abs(f.vx) > 30, bob = running ? Math.abs(Math.sin(a.phase)) * 3 : Math.sin(time * 3 + a.phase) * 0.8
-    const sq = a.squash, bx = 1 + sq * 0.8, by = 1 - sq, hide = f.safe > 0 && world.phase === 'play' ? (calm ? 0.65 : 0.55 + 0.35 * Math.sin(time * 22)) : 1, fl = a.flash * 0.9
+    const sq = a.squash, bx = 1 + sq * 0.8, by = 1 - sq, hide = f.safe > 0 && world.phase === 'play' ? (calm ? 0.65 : 0.55 + 0.35 * Math.sin(time * 22)) : 1, fl = a.flash * 0.6
     const cy = y + BODY.h - (BODY.h + bob) * by, lean = a.lean, cos = Math.cos(lean), sin = Math.sin(lean)
     const at = (px, py) => [x + px * bx * cos - py * by * sin, cy + px * bx * sin + py * by * cos]
-    if (a.ghost > 0 && Math.random() < 0.8) add('body' + L, x, cy - 8, { life: 0.16, s0: 1, s1: 0.95, a: 0.35, light: 0.6, flipX: face, turn: lean })
+    if (a.ghost > 0 && Math.random() < 0.4) add('body' + L, x, cy - 8, { life: 0.12, s0: 0.95, s1: 0.7, a: 0.22, light: 0.6, flipX: face, turn: lean })
     if (f.streak >= 3 || world.bounty === f.id) put('glow', x, cy, 1.5, 1.5, 0, ...GOLD, 0.32 + 0.1 * Math.sin(time * 6), 1)
     else put('glow', x, cy, 1.15, 1.15, 0, ...(f.id === me ? pale[L] : color[L]), 0.17, 1)
     // thruster pack and its flame
@@ -164,6 +153,8 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
       const c1 = low ? POWER.feather : rgb('#ff9a3d'); put('flame', kx, ky + 26 * s, 0.85, s, -lean * 1.6, ...c1, 0.95, 0.75); put('flame', kx, ky + 20 * s, 0.42, s * 0.7, -lean * 1.6, 1, 0.97, 0.8, 1, 0.6); put('glow', kx, ky + 24, 0.8, 0.8, 0, ...c1, 0.4, 1)
       a.puff -= dt; if (a.puff < 0 && near(x, y)) { a.puff = 0.045; add('puff' + Math.floor(rnd(0, 3)), kx + rnd(-3, 3), ky + 34, { vx: f.vx * 0.1 + rnd(-24, 24), vy: rnd(60, 150), drag: 3, life: rnd(0.25, 0.5), s0: 0.16, s1: 0.5, a: 0.45, tint: low ? pale[7] : CREAM, spin: rnd(-3, 3) }) }
     }
+    // A white edge round your own robot, so you never lose it in a fight.
+    if (f.id === me) { const [wx, wy] = at(0, -8); put('pack', kx, ky, face * bx * 1.22, by * 1.16, lean, 1, 1, 1, hide * 0.95, 0, 1); put('body' + L, wx, wy, face * bx * 1.17, by * 1.12, lean, 1, 1, 1, hide * 0.95, 0, 1) }
     put('pack', kx, ky, face * bx, by, lean, 1, 1, 1, hide, 0, fl)
     if (f.feather > 0) for (const s of [-1, 1]) { const flap = Math.sin(time * (f.jet ? 34 : 10)) * 0.5; put('leafbit', kx - face * 7, ky - 8 + s * 3, 1.7, 1.7, (face > 0 ? Math.PI : 0) + s * (0.5 + flap) , ...POWER.feather, 0.95) }
     // feet
@@ -201,7 +192,7 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
 
   function draw(world, t = 1, dt = 1 / 60, opt = {}) {
     if (!gl.ok()) return
-    dt = Math.min(dt, 0.05); time += dt; resize(); follow(world, dt, t, opt.watch)
+    dt = Math.min(dt, 0.05); time += dt; resize(); look(world, dt, t, opt.watch)
     // Render through the exact same camera that maps a pointer to a world point.
     const { x: cx, y: cy, vw, vh } = cam
     gl.begin(canvas.width, canvas.height, 0.1, 0.17, 0.23); gl.look(cx, cy, vw, vh)
@@ -235,14 +226,15 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
     for (const s of world.scraps) { put('glow', s.x, s.y, 0.35, 0.35, 0, ...GOLD, 0.35, 1); put('scrap' + (s.id % 3 || 0), s.x, s.y, 0.9 * (s.life < 2 && Math.sin(time * 20) < 0 ? 0.6 : 1), undefined, time * 3 + s.x * 0.05) }
 
     for (const f of world.fighters) if (f.id !== me) robot(world, f, t, dt)
-    const mine = world.fighters.find((f) => f.id === me); if (mine) { aimLine(world, mine, t, opt.aim); robot(world, mine, t, dt) }
+    const mine = world.fighters.find((f) => f.id === me); if (mine) { aimLine(world, mine, t, opt.aim); robot(world, mine, t, dt); lockMark(world, mine, t, dt) }
 
     for (const s of world.shots) {
-      const w = was.get(s.id), x = w ? lerp(w[0], s.x, t) : s.x, y = w ? lerp(w[1], s.y, t) : s.y, v = Math.hypot(s.vx, s.vy), a = Math.atan2(s.vy, s.vx), k = tint[s.kind === 'drip' ? 'kettle' : s.kind] || CREAM, lv = 1 + (s.level || 0) * 0.14
+      const w = was.get(s.id), x = w ? lerp(w[0], s.x, t) : s.x, y = w ? lerp(w[1], s.y, t) : s.y, v = Math.hypot(s.vx, s.vy), a = Math.atan2(s.vy, s.vx), k = tint[s.kind === 'drip' ? 'kettle' : s.kind] || CREAM, lv = 1.35 + (s.level || 0) * 0.14, theirs = s.team !== world.fighters.find((f) => f.id === me)?.team
       if (Math.abs(x - cx) > vw / 2 + 60 || Math.abs(y - cy) > vh / 2 + 60) continue
-      put('glow', x, y, s.kind === 'popper' || s.kind === 'rattler' || s.kind === 'bellows' ? 0.5 : 0.85, undefined, 0, ...k, 0.55, 1)
+      if (theirs) put('glow', x, y, 0.95, undefined, 0, ...DANGER, 0.85, 1) // a red glow means it can hurt you
+      else put('glow', x, y, 0.6, undefined, 0, ...k, 0.6, 1)
       if (s.kind === 'bomb') { const beat = s.life < 0.5 && Math.sin(time * 50) > 0 ? 0.7 : 0; put('bomb', x, y, 1, 1, time * 6, 1, 1, 1, 1, 0, beat); continue }
-      const tail = Math.min(v * 0.028, 90) / 44; put('spark', x - Math.cos(a) * tail * 21, y - Math.sin(a) * tail * 21, tail, s.kind === 'longneck' ? 1.8 : 1.1, a, ...k, 0.6, 0.8)
+      const tail = Math.min(v * 0.028, 90) / 44; put('spark', x - Math.cos(a) * tail * 21, y - Math.sin(a) * tail * 21, tail, s.kind === 'longneck' ? 2.2 : 1.7, a, ...(theirs ? DANGER : k), 0.75, 0.8)
       const spin = s.kind === 'kettle' || s.kind === 'magpie'; put(s.kind === 'drip' ? 'shot-bellows' : 'shot-' + s.kind, x, y, lv * (s.kind === 'drip' ? 1.2 : 1), undefined, spin ? time * 16 : a)
     }
 
@@ -266,6 +258,16 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
     gl.end()
   }
 
+  const lock = { id: null, age: 0 }
+  // Four brackets close in on the rival the gun is held on.
+  function lockMark(world, f, t, dt) {
+    const id = f.dead > 0 ? null : f.mark ?? null, e = id !== null && world.fighters.find((o) => o.id === id)
+    if (!e || e.dead > 0) { lock.age = Math.max(0, lock.age - dt * 3); if (!lock.age) lock.id = null; return }
+    if (lock.id !== id) { lock.id = id; lock.age = 0 }
+    lock.age = Math.min(1, lock.age + dt * 7)
+    const p = prev.get(e.id) || e, k = 1 - (1 - lock.age) ** 3, size = 1.7 - 0.72 * k
+    put('lock', lerp(p.x, e.x, t), lerp(p.y, e.y, t) - 3, size, size, (1 - k) * 0.8, ...GOLD, 0.95 * k, 0.35)
+  }
   function aimLine(world, f, t, aiming) {
     if (f.dead > 0 || !aiming) return
     const p = prev.get(f.id) || f, x = lerp(p.x, f.x, t), y = lerp(p.y, f.y, t), c = Math.cos(f.aim), s = Math.sin(f.aim), k = tint[f.gun || 'popper'], far = Math.min(GUNS[f.gun || 'popper'].reach, 520)
@@ -284,7 +286,7 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
   }
   function pointers(world, cx, cy, vw, vh) { // who is just outside the picture: a friend, the leader, and the two nearest rivals
     const f = world.fighters.find((p) => p.id === me); if (!f) return
-    const out = [], wide = vw > vh, edgeX = vw / 2 - 34, edgeY = vh / 2 - 34
+    const out = [], wide = vw > vh, edgeX = vw / 2 - 34, edgeY = vh / 2 - 34, high = wide ? vh * 0.34 : edgeY // sideways, the scores and the pause button sit along the top
     for (const o of world.fighters) {
       if (o.id === me || o.dead > 0 || (Math.abs(o.x - cx) < vw / 2 - 6 && Math.abs(o.y - cy) < vh / 2 - 6)) continue
       out.push([Math.hypot(o.x - f.x, o.y - f.y), o])
@@ -295,7 +297,7 @@ export function createScene(canvas, { font = 'system-ui', calm = false } = {}) {
       if (!mate && !lead && ++rivals > 2) continue
       const dx = o.x - cx, dy = o.y - cy, k = mate ? rgb('#7dffb8') : lead ? GOLD : color[o.look], s = 1.7 - 0.75 * clamp((far - 250) / 900, 0, 1)
       // Sideways, the thumbs rest in the two lower corners, so an arrow never sits there.
-      const x = cx + clamp(dx, -edgeX, edgeX), low = wide && Math.abs(x - cx) > vw * 0.26 ? vh * 0.06 : edgeY, y = cy + clamp(dy, -edgeY, low)
+      const x = cx + clamp(dx, -edgeX, edgeX), low = wide && Math.abs(x - cx) > vw * 0.26 ? vh * 0.06 : edgeY, y = cy + clamp(dy, -high, low)
       put('arrow', x, y, s, s, Math.atan2(o.y - y, o.x - x), ...k, 1)
     }
   }

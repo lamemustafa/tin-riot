@@ -61,3 +61,8 @@ test('junk from the wire is ignored', () => {
   for (const junk of [new ArrayBuffer(0), new Uint8Array([1]).buffer, new Uint8Array([2, 3, 4]).buffer, new Uint8Array(500).fill(255).buffer, new Uint8Array(500).fill(1).buffer]) { p.host.receive(junk); p.guest.receive(junk) }
   p.run(200); assert.ok(p.host.world.fighters.every((f) => Number.isFinite(f.x) && Number.isFinite(f.vx)))
 })
+test('a friend\'s phone shows which rival the gun is held on', () => {
+  let marked = 0, near = 0
+  const p = pair({ delay: 3, time: 40, drive: (n, g) => { const f = g.mine, e = g.world.fighters.filter((o) => o.team !== f.team && o.dead <= 0).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (!e) return {}; const d = Math.hypot(e.x - f.x, e.y - f.y) || 1; if (d < 450) near++; if (f.mark) marked++; return { mx: Math.sign(e.x - f.x), my: e.y < f.y - 60 ? -1 : 0, ax: (e.x - f.x) / d, ay: (e.y - f.y) / d, assist: 1, auto: true } } })
+  p.run(60 * 25); assert.ok(near > 100 && marked > near * 0.2, `${marked} of ${near}`)
+})

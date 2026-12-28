@@ -30,3 +30,14 @@ test('no bank guide for a straight shot or a barrel pressed against the wall', (
   for (const gun of ['popper', 'longneck', 'bellows', 'rattler', 'kettle', 'magpie'])
     traceBank('glasshouse', gun, 2172, 1100, 0, () => assert.fail(gun))
 })
+// Aim help may turn the gun to a rival in plain sight. The line is drawn from the turned gun, so it must be the way the shot leaves.
+for (const gun of ['kettle', 'magpie']) test(gun + ' leaves along the line when aim help has turned the gun', () => {
+  const { w, a, b } = duel({ apart: 320 }), thumb = .12
+  Object.assign(a, { gun, ammo: 6 })
+  step(w, { a: hold({ ax: Math.cos(thumb), ay: Math.sin(thumb), assist: 1 }) })
+  assert.equal(a.mark, b.id)
+  assert.ok(Math.abs(a.aim - thumb) > .02, 'the gun was turned')
+  step(w, { a: hold({ ax: Math.cos(thumb), ay: Math.sin(thumb), assist: 1, fire: true }) })
+  const shot = w.events.find(e => e.k === 'fire')
+  assert.ok(Math.abs(shot.a - a.aim) < .02)
+})
